@@ -361,10 +361,19 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print("依赖安装完成")
 
     print("\n下一步:")
+    print(f"  {COMMAND_NAME} db-init")
     print(f"  {COMMAND_NAME} start")
     print(f"  {COMMAND_NAME} upload-samples")
     print(f"  {COMMAND_NAME} ask \"一元一次方程怎么解？\" --subject 数学 --grade 七年级")
     return 0
+
+
+def cmd_db_init(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    command = [resolve_python(root), str(root / "scripts" / "init_mysql.py")]
+    if args.skip_create:
+        command.append("--skip-create")
+    return subprocess.run(command, cwd=root).returncode
 
 
 def cmd_start(args: argparse.Namespace) -> int:
@@ -667,6 +676,17 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--skip-venv", action="store_true", help="跳过创建 .venv")
     setup.add_argument("--skip-install", action="store_true", help="跳过 pip install")
     setup.set_defaults(func=cmd_setup)
+
+    db_init = subparsers.add_parser(
+        "db-init",
+        help="创建本地 MySQL 数据库并初始化业务表",
+    )
+    db_init.add_argument(
+        "--skip-create",
+        action="store_true",
+        help="跳过 CREATE DATABASE，仅初始化已有数据库中的表",
+    )
+    db_init.set_defaults(func=cmd_db_init)
 
     start = subparsers.add_parser("start", help="后台启动服务")
     add_service_options(start)

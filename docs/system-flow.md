@@ -752,7 +752,7 @@ retrieve → rerank → retrieval_gate
 | Embedding | BAAI/bge-small-zh-v1.5 | 512 维，CPU 推理 |
 | Reranker | BAAI/bge-reranker-base | CrossEncoder，sigmoid 归一化 |
 | LLM | OpenAI 兼容接口 | 通过 langchain-openai 调用；默认配置在 `config.py` / `.env` 中切换 |
-| 数据库 | SQLite + aiosqlite | 业务数据持久化 |
+| 数据库 | MySQL 8.0 + aiomysql | 业务数据持久化 |
 | ORM | SQLAlchemy 2.0 (async) | 异步引擎 + session |
 | 流式输出 | SSE (Server-Sent Events) | asyncio.Queue 中转 token |
 | 评估 | RAGAS 0.4.x + 检索离线评估 | 答案质量、检索指标、门控校准、自动样本回归 |

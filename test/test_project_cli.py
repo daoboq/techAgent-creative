@@ -44,6 +44,7 @@ class ProjectCliTests(unittest.TestCase):
         for command in [
             "help",
             "setup",
+            "db-init",
             "start",
             "stop",
             "restart",

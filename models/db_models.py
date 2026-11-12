@@ -1,6 +1,7 @@
 """SQLAlchemy ORM 模型：业务数据表结构"""
 from sqlalchemy import Column, String, Integer, Float, Text, DateTime, JSON
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncAttrs
 import uuid
 from datetime import datetime
@@ -97,13 +98,28 @@ class EvaluationRecord(Base):
 _engine = None
 _session_maker = None
 
+
+def redact_database_url(database_url: str) -> str:
+    """Return a URL safe for logs without credentials."""
+    return make_url(database_url).render_as_string(hide_password=True)
+
+
 def get_engine():
     """获取数据库引擎（单例）"""
     global _engine
     if _engine is None:
         db_url = settings.DATABASE_URL
-        logger.info(f"初始化数据库连接: {db_url}")
-        _engine = create_async_engine(db_url, echo=False)
+        parsed_url = make_url(db_url)
+        engine_options = {"echo": False}
+        if parsed_url.get_backend_name() == "mysql":
+            engine_options.update(
+                pool_pre_ping=True,
+                pool_size=settings.DB_POOL_SIZE,
+                max_overflow=settings.DB_MAX_OVERFLOW,
+                pool_recycle=settings.DB_POOL_RECYCLE,
+            )
+        logger.info("初始化业务数据库: %s", redact_database_url(db_url))
+        _engine = create_async_engine(db_url, **engine_options)
     return _engine
 
 def get_session_maker():

@@ -166,13 +166,21 @@ def create_app(
     async def health(request: Request):
         """健康检查接口"""
         try:
+            from sqlalchemy import text
+
+            from models.db_models import get_session_maker
+
             vs = getattr(request.app.state, "vector_store", None)
             if vs is None:
                 return {"status": "unhealthy", "error": "vector_store not initialized"}
             stats = vs.collection_stats
+            session_maker = get_session_maker()
+            async with session_maker() as session:
+                await session.execute(text("SELECT 1"))
             return {
                 "status": "healthy",
                 "vector_store": stats,
+                "database": "ok",
                 "llm_configured": bool(settings.LLM_API_KEY),
             }
         except Exception as e:

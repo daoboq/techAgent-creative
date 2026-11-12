@@ -1,11 +1,31 @@
 """全局配置文件：从环境变量和 .env 文件中读取配置"""
 
 import os
+from urllib.parse import quote_plus
+
 from dotenv import load_dotenv
 
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def build_mysql_database_url(
+    *,
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    database: str,
+    charset: str,
+) -> str:
+    """Build an async SQLAlchemy URL with safely encoded credentials."""
+    return (
+        f"mysql+aiomysql://{quote_plus(user)}:{quote_plus(password)}"
+        f"@{host}:{port}/{database}"
+        f"?charset={charset}&connect_timeout=10"
+    )
+
 
 # 国内 HuggingFace 镜像配置
 if os.getenv("HF_ENDPOINT"):
@@ -105,8 +125,26 @@ class Settings:
     # ---------- Milvus 集合名称 ----------
     MILVUS_COLLECTION: str = "k12_knowledge_base"
 
-    # ---------- SQLite 数据库路径 ----------
-    DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite+aiosqlite:///{BASE_DIR}/k12_business.db")
+    # ---------- MySQL 业务数据库 ----------
+    MYSQL_HOST: str = os.getenv("MYSQL_HOST", "127.0.0.1")
+    MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", "3306"))
+    MYSQL_USER: str = os.getenv("MYSQL_USER", "techagent")
+    MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "")
+    MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "techagent")
+    MYSQL_CHARSET: str = os.getenv("MYSQL_CHARSET", "utf8mb4")
+    DB_POOL_SIZE: int = max(1, int(os.getenv("DB_POOL_SIZE", "10")))
+    DB_MAX_OVERFLOW: int = max(0, int(os.getenv("DB_MAX_OVERFLOW", "20")))
+    DB_POOL_RECYCLE: int = max(60, int(os.getenv("DB_POOL_RECYCLE", "1800")))
+
+    # DATABASE_URL 优先级最高，便于测试使用临时 SQLite 或连接其他数据库。
+    DATABASE_URL: str = os.getenv("DATABASE_URL") or build_mysql_database_url(
+        host=MYSQL_HOST,
+        port=MYSQL_PORT,
+        user=MYSQL_USER,
+        password=MYSQL_PASSWORD,
+        database=MYSQL_DATABASE,
+        charset=MYSQL_CHARSET,
+    )
 
 
 settings = Settings()

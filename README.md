@@ -136,6 +136,7 @@ git clone https://github.com/daoboq/techAgent-creative.git
 cd techAgent-creative
 
 ./techAgent setup
+./techAgent db-init
 ./techAgent start
 ```
 
@@ -143,6 +144,7 @@ cd techAgent-creative
 
 ```powershell
 python scripts/techAgent.py setup
+python scripts/techAgent.py db-init
 python scripts/techAgent.py start
 ```
 
@@ -161,6 +163,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+python scripts/init_mysql.py
 python main.py
 ```
 
@@ -171,6 +174,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
+python scripts/init_mysql.py
 python main.py
 ```
 
@@ -189,6 +193,62 @@ LLM_MODEL=deepseek-chat
 ```
 
 `LLM_BASE_URL` 和 `LLM_MODEL` 可替换为其他 OpenAI 兼容服务。
+
+### 本地 MySQL 配置
+
+业务数据默认存储在本地 MySQL 8.0 中。首次运行前，先创建一个专用数据库账号：
+
+```sql
+CREATE DATABASE IF NOT EXISTS techagent
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'techagent'@'localhost'
+  IDENTIFIED BY '<你的数据库密码>';
+
+GRANT ALL PRIVILEGES ON techagent.* TO 'techagent'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+然后在 `.env` 中填写：
+
+```env
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=techagent
+MYSQL_PASSWORD=<你的数据库密码>
+MYSQL_DATABASE=techagent
+MYSQL_CHARSET=utf8mb4
+```
+
+数据库已手动创建时，初始化业务表：
+
+```bash
+./techAgent db-init --skip-create
+```
+
+数据库尚不存在且账号具备建库权限时，可以直接执行：
+
+```bash
+./techAgent db-init
+```
+
+初始化脚本会创建或确认以下表：
+
+- `documents`
+- `qa_records`
+- `auto_eval_samples`
+- `evaluation_records`
+
+也可以通过完整 SQLAlchemy URL 覆盖分项配置：
+
+```env
+DATABASE_URL=mysql+aiomysql://techagent:password@127.0.0.1:3306/techagent?charset=utf8mb4
+```
+
+如果密码包含 `@`、`:`、`/` 等字符，建议使用 `MYSQL_*` 分项配置，程序会自动进行 URL 编码。
+
+SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默认业务存储。
 
 ## 常见使用流程
 
@@ -221,6 +281,7 @@ LLM_MODEL=deepseek-chat
 | --- | --- |
 | `./techAgent help` | 查看完整命令列表 |
 | `./techAgent setup` | 创建 `.env`、虚拟环境并安装依赖 |
+| `./techAgent db-init` | 创建 MySQL 数据库并初始化业务表 |
 | `./techAgent start` | 后台启动服务 |
 | `./techAgent stop` | 停止服务 |
 | `./techAgent restart` | 重启服务 |
@@ -249,7 +310,7 @@ CLI 运行状态保存在 `.run/`：
 | `POST` | `/api/v1/rag/ask` | 非流式问答 |
 | `POST` | `/api/v1/rag/ask-stream` | SSE 流式问答 |
 | `POST` | `/api/v1/rag/feedback` | 提交回答反馈 |
-| `GET` | `/health` | 服务、向量库和 LLM 配置状态 |
+| `GET` | `/health` | 服务、MySQL、向量库和 LLM 配置状态 |
 
 问答请求示例：
 
@@ -343,7 +404,16 @@ python evaluation/cli.py retrieval-calibrate \
 | `MINERU_OCR_MODE` | `auto` | OCR 模式 |
 | `MINERU_OUTPUT_DIR` | `./data/mineru_outputs` | MinerU 输出目录 |
 | `K12_MILVUS_URI` | `./milvus_k12.db` | Milvus Lite 数据文件 |
-| `DATABASE_URL` | SQLite | 业务数据库连接 |
+| `MYSQL_HOST` | `127.0.0.1` | MySQL 主机 |
+| `MYSQL_PORT` | `3306` | MySQL 端口 |
+| `MYSQL_USER` | `techagent` | MySQL 应用账号 |
+| `MYSQL_PASSWORD` | 空 | MySQL 密码，必须写入本地 `.env` |
+| `MYSQL_DATABASE` | `techagent` | 业务数据库名 |
+| `MYSQL_CHARSET` | `utf8mb4` | MySQL 字符集 |
+| `DB_POOL_SIZE` | `10` | SQLAlchemy 连接池大小 |
+| `DB_MAX_OVERFLOW` | `20` | 连接池溢出连接数 |
+| `DB_POOL_RECYCLE` | `1800` | 连接回收秒数 |
+| `DATABASE_URL` | 自动生成 | 可覆盖完整数据库连接串 |
 | `UPLOAD_DIR` | `uploaded_docs/` | 上传文件保存目录 |
 | `EMBEDDING_MODEL` | `BAAI/bge-small-zh-v1.5` | Embedding 模型 |
 | `RERANKER_MODEL` | `BAAI/bge-reranker-base` | 重排模型 |
@@ -364,7 +434,8 @@ techAgent-creative/
 ├── config.py
 ├── techAgent
 ├── scripts/
-│   └── techAgent.py
+│   ├── techAgent.py
+│   └── init_mysql.py
 ├── api/
 ├── core/
 │   ├── graph.py
@@ -391,7 +462,8 @@ techAgent-creative/
 
 ## 数据与隐私
 
-- `.env`、SQLite/Milvus 数据文件、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
+- `.env`、临时 SQLite 文件、Milvus 数据文件、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
+- 正式业务数据存储在本地 MySQL，应使用独立账号、最小权限和定期备份。
 - 仓库只提供 `.env.example`，不得提交真实 API Key 或访问令牌。
 - `uploaded_docs/` 和 `data/mineru_outputs/` 可能包含教材正文、图片或内部资料，发布前应单独审查。
 - 如果需要提交评测集，应先确认其中不包含学生姓名、联系方式或其他个人信息。
@@ -442,6 +514,8 @@ techAgent-creative/
 
 ### `/health` 返回 unhealthy
 
+- 检查 MySQL80 服务是否运行。
+- 检查 `.env` 中的 `MYSQL_*` 配置和数据库账号权限。
 - 检查 Milvus Lite 文件是否被其他进程占用。
 - 检查 Embedding 模型是否下载成功。
 - 检查 `.env` 中的 LLM 配置。
@@ -459,4 +533,14 @@ techAgent-creative/
 ./techAgent stop
 ```
 
-然后按需备份并清理 `uploaded_docs/`、`milvus_k12.db`、`k12_business.db`、`.run/` 和 `data/mineru_outputs/`。删除数据库或向量库会丢失已入库文档、问答记录和评估历史。
+然后按需备份并清理 `uploaded_docs/`、`milvus_k12.db`、`.run/` 和 `data/mineru_outputs/`。MySQL 数据需要单独备份或删除：
+
+```sql
+USE techagent;
+DROP TABLE IF EXISTS evaluation_records;
+DROP TABLE IF EXISTS auto_eval_samples;
+DROP TABLE IF EXISTS qa_records;
+DROP TABLE IF EXISTS documents;
+```
+
+删除 MySQL 表或向量库会丢失已入库文档、问答记录和评估历史。
