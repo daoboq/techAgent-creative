@@ -7,12 +7,13 @@ from models.schemas import (
     SQLImportRequest,
     SQLImportResponse,
 )
+from services.document_service import DocumentService
 from utils.logger import logger
 
 router = APIRouter(prefix="/api/v1/documents", tags=["文档管理"])
 
 
-def get_document_service(request: Request):
+def get_document_service(request: Request) -> DocumentService:
     service = getattr(request.app.state, "document_service", None)
     if service is None:
         raise HTTPException(status_code=503, detail="文档服务未初始化")
@@ -32,7 +33,7 @@ async def upload_document(
     ),
 ):
     """上传文档并自动处理入库（PDF/MD/TXT）"""
-    document_service = get_document_service(request)
+    document_service: DocumentService = get_document_service(request)
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="文件名不能为空")
