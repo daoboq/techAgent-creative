@@ -29,7 +29,7 @@ class MineruConverter:
         self.tier = tier or settings.MINERU_TIER
         self.ocr_mode = ocr_mode or settings.MINERU_OCR_MODE
         self.timeout_seconds = timeout_seconds or settings.MINERU_TIMEOUT_SECONDS
-        self.output_root = Path(output_root or settings.MINERU_OUTPUT_DIR)
+        self.output_root = Path(output_root or settings.MINERU_OUTPUT_DIR).expanduser().resolve()
 
     def convert_pdf(
         self,
@@ -38,7 +38,7 @@ class MineruConverter:
         doc_id: str | None = None,
         pages: str = "all",
     ) -> dict[str, str]:
-        source = Path(pdf_path)
+        source = Path(pdf_path).expanduser().resolve()
         if source.suffix.lower() != ".pdf":
             raise MineruConversionError("MinerU 自动转换只接受 PDF 文件")
         if not source.is_file():
@@ -51,7 +51,8 @@ class MineruConverter:
         conversion_id = doc_id or str(uuid.uuid4())
         work_dir = self.output_root / conversion_id
         result_dir = work_dir / "result"
-        Path(settings.MINERU_HOME).mkdir(parents=True, exist_ok=True)
+        mineru_home = Path(settings.MINERU_HOME).expanduser().resolve()
+        mineru_home.mkdir(parents=True, exist_ok=True)
         work_dir.mkdir(parents=True, exist_ok=True)
         result_dir.mkdir(parents=True, exist_ok=True)
 
@@ -103,7 +104,7 @@ class MineruConverter:
         child_env.pop("HF_HOME", None)
         child_env.pop("HF_HUB_CACHE", None)
         child_env.pop("TRANSFORMERS_CACHE", None)
-        child_env["MINERU_HOME"] = str(settings.MINERU_HOME)
+        child_env["MINERU_HOME"] = str(mineru_home)
         child_env["VIRTUAL_ENV"] = str(self.cli_path.parent.parent)
         child_env["PATH"] = (
             str(self.cli_path.parent)
