@@ -3,12 +3,13 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from models.schemas import AskRequest, AskResponse
+from services.rag_service import RAGService
 from utils.logger import logger
 
 router = APIRouter(prefix="/api/v1/rag", tags=["RAG 问答"])
 
 
-def get_rag_service(request: Request):
+def get_rag_service(request: Request) -> RAGService:
     service = getattr(request.app.state, "rag_service", None)
     if service is None:
         raise HTTPException(status_code=503, detail="RAG 服务未初始化")
@@ -18,7 +19,7 @@ def get_rag_service(request: Request):
 @router.post("/ask", response_model=AskResponse)
 async def ask_question(req: AskRequest, request: Request):
     """RAG 问答接口：根据用户问题检索知识库并生成回答"""
-    rag_service = get_rag_service(request)
+    rag_service: RAGService = get_rag_service(request)
 
     logger.info(f"收到问答请求: query='{req.query[:50]}', subject={req.subject}, grade={req.grade}")
 
@@ -49,7 +50,7 @@ async def ask_question(req: AskRequest, request: Request):
 @router.post("/ask-stream")
 async def ask_question_stream(req: AskRequest, request: Request):
     """流式 RAG 问答接口（SSE），逐 token 返回回答"""
-    rag_service = get_rag_service(request)
+    rag_service: RAGService = get_rag_service(request)
 
     logger.info(f"收到流式问答请求: query='{req.query[:50]}', subject={req.subject}, grade={req.grade}")
 
