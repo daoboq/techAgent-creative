@@ -7,6 +7,7 @@ from models.schemas import (
     SQLImportRequest,
     SQLImportResponse,
 )
+from models.grades import normalize_required_grade
 from services.document_service import DocumentService
 from utils.logger import logger
 
@@ -25,7 +26,7 @@ async def upload_document(
     request: Request,
     file: UploadFile = File(..., description="待上传的文件"),
     subject: str = Form(..., description="学科"),
-    grade: str = Form("", description="年级"),
+    grade: str | None = Form(None, description="年级（一年级至十二年级，必填）"),
     chapter: str = Form("", description="章节"),
     strategy: str = Form(
         "recursive",
@@ -37,6 +38,10 @@ async def upload_document(
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="文件名不能为空")
+    try:
+        grade = normalize_required_grade(grade)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     allowed_ext = (".pdf", ".md", ".txt", ".json")
     if not any(file.filename.lower().endswith(ext) for ext in allowed_ext):

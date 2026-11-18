@@ -99,6 +99,8 @@ curl -X POST "http://localhost:8000/api/v1/documents/upload" \
 
 JSON 文件必须使用 `strategy=mineru`。MinerU 结构化切片会保留 `text_level`、`page_idx`、标题路径、表格、公式和图片 block。
 
+上传时 `grade` 为必填项，可选范围是“一年级”至“十二年级”。问答中选择具体年级时，只检索该年级资料；显式选择“全部”时才会跨年级检索。
+
 ### 4. 转换产物
 
 MinerU 自动转换结果保存在 `MINERU_OUTPUT_DIR/<doc_id>/`，包括：
@@ -260,6 +262,8 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 ./techAgent ask "一元一次方程怎么解？" --subject 数学 --grade 七年级
 ```
 
+`upload-samples` 的 `--grade` 为必填参数；命令行上传与 Web 上传使用相同的年级约束。
+
 ### 查看服务状态
 
 ```bash
@@ -342,8 +346,8 @@ curl -X POST http://localhost:8000/api/v1/rag/ask \
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/v1/documents/upload` | 上传文档并进入入库流水线 |
-| `POST` | `/api/v1/documents/import/sql` | 从 SQL 数据源导入 |
+| `POST` | `/api/v1/documents/upload` | 上传文档并进入入库流水线，`grade` 必填 |
+| `POST` | `/api/v1/documents/import/sql` | 从 SQL 数据源导入，`grade` 必填 |
 | `GET` | `/api/v1/documents/list` | 查询文档列表 |
 | `DELETE` | `/api/v1/documents/{doc_id}` | 删除文档及对应向量 |
 

@@ -729,7 +729,11 @@ def build_parser() -> argparse.ArgumentParser:
     upload_samples = subparsers.add_parser("upload-samples", help="上传 sample_docs 下的样例文档")
     add_service_options(upload_samples)
     upload_samples.add_argument("--subject", default=None, help="覆盖所有样例的学科；不传则从文件名推断")
-    upload_samples.add_argument("--grade", default="", help="样例文档年级")
+    upload_samples.add_argument(
+        "--grade",
+        required=True,
+        help="样例文档年级（一年级至十二年级）",
+    )
     upload_samples.add_argument(
         "--strategy",
         default="recursive",

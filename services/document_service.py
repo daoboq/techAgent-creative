@@ -9,6 +9,7 @@ from config import settings
 from ingestion.pipeline import IngestionPipeline
 from core.vectorestore import K12VectorStore
 from models.db_models import Document, get_session_maker
+from models.grades import normalize_required_grade
 from utils.logger import logger
 
 
@@ -91,7 +92,7 @@ class DocumentService:
             file_content: bytes,
             filename: str,
             subject: str,
-            grade: str = "",
+            grade: str,
             chapter: str = "",
             strategy: str = "recursive",
     ) -> dict:
@@ -100,6 +101,7 @@ class DocumentService:
 
         流程：保存文件 → 创建文档记录 → 执行 IngestPipeline → 更新状态
         """
+        grade = normalize_required_grade(grade)
         logger.info(f"上传文档: {filename}, subject={subject}, grade={grade}")
 
         # 1. 保存文件
@@ -136,8 +138,8 @@ class DocumentService:
             self,
             db_url: str,
             table_name: str,
-            subject: str = "",
-            grade: str = "",
+            subject: str,
+            grade: str,
             chapter: str = "",
             field_map: dict[str, str] | None = None,
             id_column: str = "id",
@@ -164,6 +166,7 @@ class DocumentService:
         """
         from ingestion.cleaner import SQLSourceAdapter
 
+        grade = normalize_required_grade(grade)
         logger.info(f"SQL 导入: db={db_url}, table={table_name}, subject={subject}")
         self._validate_sql_import_identifiers(table_name, id_column, columns)
 

@@ -190,12 +190,7 @@ class K12VectorStore:
         返回按相关性降序排列的文档列表，每项包含 score 和元数据。
         """
         logger.info(f"混合检索: query='{query[:50]}', subject={subject}, grade={grade}, top_k={top_k}")
-        filters = []
-        if subject:
-            filters.append(f"subject == '{subject}'")
-        if grade:
-            filters.append(f"grade == '{grade}'")
-        filter_str = " and ".join(filters) if filters else ""
+        filter_str = self._build_filter_expression(subject, grade)
         logger.info(f"混合检索 filter_str=={filter_str}")
 
         # 1. 稠密检索（Milvus ANN）
@@ -203,7 +198,7 @@ class K12VectorStore:
         logger.debug(f"稠密检索返回 {len(dense_results)} 条结果")
 
         # 2. 稀疏检索（本地 BM25）
-        sparse_results = self._sparse_search(query, filter_str, top_k)
+        sparse_results = self._sparse_search(query, subject, grade, top_k)
         logger.debug(f"稀疏检索返回 {len(sparse_results)} 条结果")
 
         # 3. RRF 融合
@@ -218,6 +213,16 @@ class K12VectorStore:
         fused = self._rrf_fusion(dense_results, sparse_results, top_k)
         logger.info(f"混合检索完成，最终返回 {len(fused)} 条结果")
         return fused
+
+    @staticmethod
+    def _build_filter_expression(subject: str | None, grade: str | None) -> str:
+        """Build the exact metadata predicate used by Milvus."""
+        filters = []
+        if subject:
+            filters.append(f"subject == '{subject}'")
+        if grade:
+            filters.append(f"grade == '{grade}'")
+        return " and ".join(filters)
 
     def _dense_search(self, query: str, filter_str: str, top_k: int) -> list[dict]:
         """Milvus 稠密向量 ANN 搜索"""
@@ -262,7 +267,13 @@ class K12VectorStore:
             )
         return docs
 
-    def _sparse_search(self, query: str, filter_str: str, top_k: int) -> list[dict]:
+    def _sparse_search(
+            self,
+            query: str,
+            subject: str | None,
+            grade: str | None,
+            top_k: int,
+    ) -> list[dict]:
         """本地 BM25 稀疏检索"""
         if not self.bm25 or not self.bm25_docs:
             logger.debug("BM25 索引为空，跳过稀疏检索")
@@ -278,12 +289,11 @@ class K12VectorStore:
             if scores[idx] <= 0:
                 continue
             doc = self.bm25_docs[idx]
-            # 如果有过滤条件，简易过滤
-            if filter_str:
-                if "subject" in filter_str and doc.get("subject", "") not in filter_str:
-                    continue
-                if "grade" in filter_str and doc.get("grade", "") not in filter_str:
-                    continue
+            # 元数据过滤必须精确相等，避免“十年级”等标签发生跨年级混入。
+            if subject and doc.get("subject", "") != subject:
+                continue
+            if grade and doc.get("grade", "") != grade:
+                continue
             results.append({
                 "id": doc.get("id", 0),
                 "text": doc.get("chunk_text", ""),

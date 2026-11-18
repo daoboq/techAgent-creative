@@ -269,7 +269,7 @@ PDF
 | `text` | str | 切片文本内容 |
 | `doc_id` | str | 文档 UUID，同文档各切片共享 |
 | `subject` | str | 学科（数学/语文/英语...） |
-| `grade` | str | 年级（七年级/八年级...） |
+| `grade` | str | 年级（一年级至十二年级，上传必填） |
 | `chapter` | str | 章节名称 |
 | `knowledge_point` | str | 知识点 |
 | `chunk_type` | str | 切片类型（text/concept/example/exercise/note） |
@@ -446,6 +446,8 @@ BM25 索引存储在内存中，用于混合检索（Milvus 向量 + BM25 关键
 ### 2.3.2 底层混合检索（K12VectorStore.hybrid_search）
 
 文件：`core/vectorestore.py`
+
+`subject` 和 `grade` 都是精确元数据过滤条件。选择具体年级时，稠密检索与 BM25 检索均不得返回其他年级或未标年级的切片；只有不传年级时才进行跨年级检索。
 
 ```
 查询文本
