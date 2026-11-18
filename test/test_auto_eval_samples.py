@@ -328,12 +328,15 @@ class AutoEvalCaptureTests(TempDatabaseMixin, unittest.IsolatedAsyncioTestCase):
 class EvalFrontendMarkupTests(unittest.TestCase):
     def test_evaluation_tab_contains_manual_and_auto_modes(self):
         html = (PROJECT_ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        script = (PROJECT_ROOT / "static" / "js" / "evaluation.js").read_text(
+            encoding="utf-8"
+        )
 
         self.assertIn('data-eval-mode="manual"', html)
         self.assertIn('data-eval-mode="auto"', html)
-        self.assertIn("eval-auto-limit", html)
+        self.assertIn("evaluation-limit", html)
         self.assertIn("data-needs-reference", html)
-        self.assertIn("/api/v1/evaluation/from-auto", html)
+        self.assertIn("/api/v1/evaluation/from-auto", script)
 
 
 if __name__ == "__main__":
