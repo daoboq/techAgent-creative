@@ -2,8 +2,8 @@
 techAgent — FastAPI 应用入口
 
 启动方式:
-    python main.py                 # 直接运行
-    uvicorn main:app --reload      # 开发模式热重载
+    python main.py                 # 读取 APP_RELOAD 配置后运行
+    uvicorn main:app --reload      # 强制开启开发模式热重载
 
 环境变量配置请参考 .env.example 文件。
 """
@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from config import settings
+from config import BASE_DIR, settings
 from utils.logger import logger
 
 
@@ -196,12 +196,35 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    runtime_app = create_app(app_state=build_app_state())
     logger.info(f"启动服务器: {settings.APP_HOST}:{settings.APP_PORT}")
-    uvicorn.run(
-        runtime_app,
-        host=settings.APP_HOST,
-        port=settings.APP_PORT,
-        reload=False,
-        log_level=settings.LOG_LEVEL.lower(),
-    )
+    if settings.APP_RELOAD:
+        logger.info("开发模式热重载已启用，仅监听 Python 文件")
+        # Reloader 子进程会继承该变量，避免用户级 Python 包覆盖项目环境依赖。
+        os.environ["PYTHONNOUSERSITE"] = "1"
+        uvicorn.run(
+            "main:app",
+            host=settings.APP_HOST,
+            port=settings.APP_PORT,
+            reload=True,
+            reload_dirs=[BASE_DIR],
+            reload_includes=["*.py"],
+            reload_excludes=[
+                "test/*",
+                "scripts/*",
+                ".run/*",
+                "data/*",
+                "uploaded_docs/*",
+                "sample_docs/*",
+            ],
+            reload_delay=1.0,
+            log_level=settings.LOG_LEVEL.lower(),
+        )
+    else:
+        runtime_app = create_app(app_state=build_app_state())
+        uvicorn.run(
+            runtime_app,
+            host=settings.APP_HOST,
+            port=settings.APP_PORT,
+            reload=False,
+            log_level=settings.LOG_LEVEL.lower(),
+        )

@@ -62,6 +62,25 @@ class ProjectCliTests(unittest.TestCase):
         ]:
             self.assertIn(command, help_text)
 
+    def test_upload_samples_requires_grade(self):
+        parser = self.cli.build_parser()
+
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["upload-samples"])
+
+        args = parser.parse_args(["upload-samples", "--grade", "十年级"])
+        self.assertEqual("十年级", args.grade)
+
+    def test_start_and_restart_accept_reload_overrides(self):
+        parser = self.cli.build_parser()
+
+        self.assertIsNone(parser.parse_args(["start"]).reload)
+        self.assertTrue(parser.parse_args(["start", "--reload"]).reload)
+        self.assertFalse(parser.parse_args(["restart", "--no-reload"]).reload)
+
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["start", "--reload", "--no-reload"])
+
     def test_help_subcommand_prints_operations(self):
         stdout = StringIO()
 
@@ -99,6 +118,10 @@ class ProjectCliTests(unittest.TestCase):
         self.assertEqual(self.root / ".run" / "techAgent.pid", paths.pid_file)
         self.assertEqual(self.root / ".run" / "techAgent.log", paths.log_file)
         self.assertEqual(self.root / ".run" / "sample-docs.json", paths.sample_manifest)
+
+    def test_missing_pid_is_not_reported_as_running(self):
+        self.assertTrue(self.cli.process_is_running(os.getpid()))
+        self.assertFalse(self.cli.process_is_running(2_147_483_647))
 
     def test_sample_manifest_round_trips_uploaded_document_ids(self):
         paths = self.cli.RuntimePaths.from_root(self.root)

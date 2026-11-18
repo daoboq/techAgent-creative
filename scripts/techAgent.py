@@ -218,12 +218,50 @@ def read_pid(paths: RuntimePaths) -> int | None:
 def process_is_running(pid: int | None) -> bool:
     if pid is None or pid <= 0:
         return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        process_query_limited_information = 0x1000
+        still_active = 259
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [
+            wintypes.DWORD,
+            wintypes.BOOL,
+            wintypes.DWORD,
+        ]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        handle = kernel32.OpenProcess(
+            process_query_limited_information,
+            False,
+            pid,
+        )
+        if not handle:
+            error = ctypes.get_last_error()
+            return error == 5  # Access denied means the process exists.
+        try:
+            exit_code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return exit_code.value == still_active
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
+    except OSError:
+        return False
     return True
 
 
@@ -389,6 +427,10 @@ def cmd_start(args: argparse.Namespace) -> int:
     log_file = paths.log_file.open("a", encoding="utf-8")
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONNOUSERSITE"] = "1"
+    reload_override = getattr(args, "reload", None)
+    if reload_override is not None:
+        env["APP_RELOAD"] = "true" if reload_override else "false"
     process = subprocess.Popen(
         [resolve_python(root), "main.py"],
         cwd=root,
@@ -449,7 +491,13 @@ def cmd_restart(args: argparse.Namespace) -> int:
     stop_code = cmd_stop(stop_args)
     if stop_code != 0:
         return stop_code
-    start_args = argparse.Namespace(root=args.root, wait=args.wait, timeout=args.timeout, url=args.url)
+    start_args = argparse.Namespace(
+        root=args.root,
+        wait=args.wait,
+        timeout=args.timeout,
+        url=args.url,
+        reload=args.reload,
+    )
     return cmd_start(start_args)
 
 
@@ -691,7 +739,10 @@ def build_parser() -> argparse.ArgumentParser:
     start = subparsers.add_parser("start", help="后台启动服务")
     add_service_options(start)
     start.add_argument("--no-wait", dest="wait", action="store_false", help="启动后不等待健康检查")
-    start.set_defaults(func=cmd_start, wait=True)
+    reload_group = start.add_mutually_exclusive_group()
+    reload_group.add_argument("--reload", dest="reload", action="store_true", help="开发模式：Python 文件变更后自动重启")
+    reload_group.add_argument("--no-reload", dest="reload", action="store_false", help="关闭热重载")
+    start.set_defaults(func=cmd_start, wait=True, reload=None)
 
     stop = subparsers.add_parser("stop", help="停止服务")
     stop.add_argument("--timeout", type=int, default=15, help="等待进程退出的秒数")
@@ -702,7 +753,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_service_options(restart)
     restart.add_argument("--force", action="store_true", help="停止阶段超时后强制结束")
     restart.add_argument("--no-wait", dest="wait", action="store_false", help="启动后不等待健康检查")
-    restart.set_defaults(func=cmd_restart, wait=True)
+    reload_group = restart.add_mutually_exclusive_group()
+    reload_group.add_argument("--reload", dest="reload", action="store_true", help="开发模式：Python 文件变更后自动重启")
+    reload_group.add_argument("--no-reload", dest="reload", action="store_false", help="关闭热重载")
+    restart.set_defaults(func=cmd_restart, wait=True, reload=None)
 
     status = subparsers.add_parser("status", help="查看本地进程状态")
     status.set_defaults(func=cmd_status)

@@ -287,6 +287,7 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 | `./techAgent setup` | 创建 `.env`、虚拟环境并安装依赖 |
 | `./techAgent db-init` | 创建 MySQL 数据库并初始化业务表 |
 | `./techAgent start` | 后台启动服务 |
+| `./techAgent start --reload` | 开发模式启动，Python 文件变化后自动重启 |
 | `./techAgent stop` | 停止服务 |
 | `./techAgent restart` | 重启服务 |
 | `./techAgent status` | 查看 PID 和日志位置 |
@@ -294,6 +295,8 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 | `./techAgent logs -f` | 持续查看日志 |
 | `./techAgent open` | 打开 Web 工作台 |
 | `./techAgent open --docs` | 打开 OpenAPI 文档 |
+
+设置 `APP_RELOAD=true` 可开启 Uvicorn 热重载。热重载只监听 Python 文件，HTML、CSS 和 JS 仍通过刷新浏览器更新；开发完成后可设置 `APP_RELOAD=false` 或运行 `./techAgent start --no-reload` 关闭。
 | `./techAgent list-docs` | 查看已入库文档 |
 | `./techAgent ask "问题"` | 从命令行发起 RAG 问答 |
 | `./techAgent as` | 运行自动样本 RAGAS 评估 |

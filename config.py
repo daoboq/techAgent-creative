@@ -81,6 +81,12 @@ class Settings:
     # ---------- 应用配置 ----------
     APP_HOST: str = os.getenv("APP_HOST", "0.0.0.0")
     APP_PORT: int = int(os.getenv("APP_PORT", "8000"))
+    APP_RELOAD: bool = os.getenv("APP_RELOAD", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 
     # ---------- 检索参数 ----------
