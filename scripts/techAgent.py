@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""teachAgent 本地项目管理脚本。
+"""techAgent 本地项目管理脚本。
 
 这个脚本面向第一次 clone 项目的用户：把环境初始化、服务启停、样例文档
 上传/删除、健康检查和常用验证命令收敛成一个统一入口。
@@ -25,7 +25,7 @@ from typing import Any
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-COMMAND_NAME = "./teachAgent"
+COMMAND_NAME = "./techAgent"
 DEFAULT_TIMEOUT = 30
 SUPPORTED_SAMPLE_SUFFIXES = {".pdf", ".md", ".txt"}
 
@@ -36,8 +36,8 @@ class RuntimePaths:
     def __init__(self, root: Path):
         self.root = Path(root)
         self.run_dir = self.root / ".run"
-        self.pid_file = self.run_dir / "teachAgent.pid"
-        self.log_file = self.run_dir / "teachAgent.log"
+        self.pid_file = self.run_dir / "techAgent.pid"
+        self.log_file = self.run_dir / "techAgent.log"
         self.sample_manifest = self.run_dir / "sample-docs.json"
 
     @classmethod
@@ -79,7 +79,7 @@ class HttpClient:
         chapter: str,
         strategy: str,
     ) -> dict[str, Any]:
-        boundary = f"----teachAgent-{uuid.uuid4().hex}"
+        boundary = f"----techAgent-{uuid.uuid4().hex}"
         fields = {
             "subject": subject,
             "grade": grade,
@@ -694,7 +694,7 @@ def cmd_auto_score(args: argparse.Namespace) -> int:
 
 
 def cmd_help(args: argparse.Namespace) -> int:
-    """以普通子命令形式打印完整操作菜单，支持 `./teachAgent help`。"""
+    """以普通子命令形式打印完整操作菜单，支持 `./techAgent help`。"""
     build_parser().print_help()
     return 0
 
@@ -710,8 +710,8 @@ def add_service_options(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="teachAgent",
-        description="teachAgent 本地项目管理 CLI",
+        prog="techAgent",
+        description="techAgent 本地项目管理 CLI",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     add_common_options(parser)

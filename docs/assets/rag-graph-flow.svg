@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1240" height="680" viewBox="0 0 1240 680" role="img" aria-labelledby="title desc">
-  <title id="title">teachAgent LangGraph 流程图</title>
+  <title id="title">techAgent LangGraph 流程图</title>
   <desc id="desc">展示当前 RAG Graph 从分类、检索、重排、门控、生成、拒答到重试的完整节点流转，并突出复杂问题的子问题感知重排与子答案合成路径。</desc>
 
   <rect x="0" y="0" width="1240" height="680" fill="#fbfdff"/>
 
-  <text x="40" y="42" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#0f172a">teachAgent RAG Graph</text>
+  <text x="40" y="42" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#0f172a">techAgent RAG Graph</text>
   <text x="40" y="68" font-family="Arial, sans-serif" font-size="13" fill="#475569">主流程保持稳定；复杂问题在 rerank、gate 和 generate 内部启用深度处理分支。</text>
 
   <rect x="42" y="158" width="128" height="76" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>

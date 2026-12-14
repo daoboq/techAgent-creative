@@ -14,12 +14,12 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CLI_PATH = PROJECT_ROOT / "scripts" / "teachAgent.py"
-ROOT_COMMAND_PATH = PROJECT_ROOT / "teachAgent"
+CLI_PATH = PROJECT_ROOT / "scripts" / "techAgent.py"
+ROOT_COMMAND_PATH = PROJECT_ROOT / "techAgent"
 
 
 def load_cli_module():
-    spec = importlib.util.spec_from_file_location("teachAgent_cli", CLI_PATH)
+    spec = importlib.util.spec_from_file_location("techAgent_cli", CLI_PATH)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -89,14 +89,14 @@ class ProjectCliTests(unittest.TestCase):
 
         output = stdout.getvalue()
         self.assertEqual(0, exit_code)
-        self.assertIn("teachAgent 本地项目管理 CLI", output)
+        self.assertIn("techAgent 本地项目管理 CLI", output)
         self.assertIn("upload-samples", output)
         self.assertIn("delete-samples", output)
 
     def test_root_command_script_delegates_to_python_cli(self):
         self.assertTrue(ROOT_COMMAND_PATH.exists())
         content = ROOT_COMMAND_PATH.read_text(encoding="utf-8")
-        self.assertIn("scripts/teachAgent.py", content)
+        self.assertIn("scripts/techAgent.py", content)
         self.assertIn('"$@"', content)
 
     def test_setup_env_creates_env_from_example_without_overwriting_existing_file(self):
@@ -115,8 +115,8 @@ class ProjectCliTests(unittest.TestCase):
         paths = self.cli.RuntimePaths.from_root(self.root)
 
         self.assertEqual(self.root / ".run", paths.run_dir)
-        self.assertEqual(self.root / ".run" / "teachAgent.pid", paths.pid_file)
-        self.assertEqual(self.root / ".run" / "teachAgent.log", paths.log_file)
+        self.assertEqual(self.root / ".run" / "techAgent.pid", paths.pid_file)
+        self.assertEqual(self.root / ".run" / "techAgent.log", paths.log_file)
         self.assertEqual(self.root / ".run" / "sample-docs.json", paths.sample_manifest)
 
     def test_missing_pid_is_not_reported_as_running(self):

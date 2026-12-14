@@ -73,7 +73,7 @@ function showView(viewName, { updateHash = true } = {}) {
 
   topbarTitle.textContent = VIEWS[view].title;
   topbarKicker.textContent = VIEWS[view].kicker;
-  document.title = `${VIEWS[view].title} · TeachAgent`;
+  document.title = `${VIEWS[view].title} · TechAgent Creative`;
 
   if (updateHash && location.hash !== `#${view}`) {
     history.replaceState(null, "", `#${view}`);

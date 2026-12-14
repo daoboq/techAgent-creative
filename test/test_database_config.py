@@ -23,7 +23,7 @@ class DatabaseConfigurationTests(unittest.TestCase):
             port=3306,
             user="tech@agent",
             password="p@ss:/#word",
-            database="teachagent",
+            database="techagent",
             charset="utf8mb4",
         )
         parsed = make_url(url)
@@ -31,16 +31,16 @@ class DatabaseConfigurationTests(unittest.TestCase):
         self.assertEqual("mysql+aiomysql", parsed.drivername)
         self.assertEqual("tech@agent", parsed.username)
         self.assertEqual("p@ss:/#word", parsed.password)
-        self.assertEqual("teachagent", parsed.database)
+        self.assertEqual("techagent", parsed.database)
 
     def test_database_url_is_redacted_for_logs(self):
-        url = "mysql+aiomysql://teachagent:top-secret@127.0.0.1:3306/teachagent"
+        url = "mysql+aiomysql://techagent:top-secret@127.0.0.1:3306/techagent"
 
         redacted = redact_database_url(url)
 
         self.assertNotIn("top-secret", redacted)
         self.assertIn("***", redacted)
-        self.assertIn("/teachagent", redacted)
+        self.assertIn("/techagent", redacted)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Invoke the isolated MinerU environment from teachAgent."""
+"""Invoke the isolated MinerU environment from techAgent."""
 
 from __future__ import annotations
 

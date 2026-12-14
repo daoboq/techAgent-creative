@@ -134,9 +134,9 @@ class Settings:
     # ---------- MySQL 业务数据库 ----------
     MYSQL_HOST: str = os.getenv("MYSQL_HOST", "127.0.0.1")
     MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", "3306"))
-    MYSQL_USER: str = os.getenv("MYSQL_USER", "teachagent")
+    MYSQL_USER: str = os.getenv("MYSQL_USER", "techagent")
     MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "")
-    MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "teachagent")
+    MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "techagent")
     MYSQL_CHARSET: str = os.getenv("MYSQL_CHARSET", "utf8mb4")
     DB_POOL_SIZE: int = max(1, int(os.getenv("DB_POOL_SIZE", "10")))
     DB_MAX_OVERFLOW: int = max(0, int(os.getenv("DB_MAX_OVERFLOW", "20")))

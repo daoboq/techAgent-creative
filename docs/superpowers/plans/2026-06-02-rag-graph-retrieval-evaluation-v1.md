@@ -1,4 +1,4 @@
-# teachAgent RAG Graph 与检索评估优化实施计划 V1
+# techAgent RAG Graph 与检索评估优化实施计划 V1
 
 ## Summary
 
