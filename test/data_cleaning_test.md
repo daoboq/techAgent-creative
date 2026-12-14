@@ -108,7 +108,7 @@ Normalize → Denoise → Structure Repair → Dedup → Quality Filter → 输�
 ### 环境准备
 
 ```bash
-cd techAgent-creative
+cd teachAgent
 pip install -r requirements.txt
 ```
 

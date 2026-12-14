@@ -9,4 +9,4 @@ else
   PYTHON="${PYTHON:-python3}"
 fi
 
-exec "$PYTHON" "$SCRIPT_DIR/scripts/techAgent.py" "$@"
+exec "$PYTHON" "$SCRIPT_DIR/scripts/teachAgent.py" "$@"

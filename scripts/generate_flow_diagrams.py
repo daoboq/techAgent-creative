@@ -1,4 +1,4 @@
-"""Generate editable and rendered techAgent flow diagrams from one source model."""
+"""Generate editable and rendered teachAgent flow diagrams from one source model."""
 
 from __future__ import annotations
 
@@ -375,7 +375,7 @@ def render_drawio(pages: list[Page]) -> str:
         )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        '<mxfile host="techAgent" version="1.0">'
+        '<mxfile host="teachAgent" version="1.0">'
         + "".join(diagrams)
         + "</mxfile>"
     )
@@ -390,7 +390,7 @@ def overview_page() -> Page:
     ]
     nodes = [
         Node("web", "Web 工作台", "问答 / 文档 / 评估页面", 70, 200, 160, 82, "entry", "access"),
-        Node("cli", "techAgent CLI", "启动、上传、问答与评估", 260, 200, 175, 82, "entry", "access"),
+        Node("cli", "teachAgent CLI", "启动、上传、问答与评估", 260, 200, 175, 82, "entry", "access"),
         Node("api", "FastAPI", "REST + SSE + 静态资源", 115, 340, 270, 90, "api", "access"),
         Node("rag", "RAGService", "会话解析、流式队列、最终响应", 540, 230, 260, 100, "node", "online"),
         Node("graph", "LangGraph StateGraph", "分类 → 检索 → 重排 → 门控 → 生成", 850, 220, 320, 115, "graph", "online", "LangGraph"),
@@ -452,7 +452,7 @@ def overview_page() -> Page:
     ]
     return Page(
         "overview",
-        "techAgent · 整体项目数据流",
+        "teachAgent · 整体项目数据流",
         "在线问答、LangGraph 编排、MinerU 知识入库、MySQL/Milvus 持久化与 RAGAS 质量闭环",
         2200,
         1420,
@@ -566,7 +566,7 @@ def langgraph_page() -> Page:
     ]
     return Page(
         "langgraph",
-        "techAgent · LangGraph 状态机与 LLM 调用",
+        "teachAgent · LangGraph 状态机与 LLM 调用",
         "紫色节点为 ChatOpenAI 调用；绿色为数据存储；橙色虚线为条件与纠正路径",
         3000,
         1660,
@@ -580,10 +580,10 @@ def main() -> int:
     pages = [overview_page(), langgraph_page()]
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for page in pages:
-        svg_path = OUTPUT_DIR / f"techAgent-{page.id}-flow.svg"
+        svg_path = OUTPUT_DIR / f"teachAgent-{page.id}-flow.svg"
         svg_path.write_text(render_svg(page), encoding="utf-8")
         print(svg_path)
-    drawio_path = OUTPUT_DIR / "techAgent-project-flow.drawio"
+    drawio_path = OUTPUT_DIR / "teachAgent-project-flow.drawio"
     drawio_path.write_text(render_drawio(pages), encoding="utf-8")
     print(drawio_path)
     return 0

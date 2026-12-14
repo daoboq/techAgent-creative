@@ -1,4 +1,4 @@
-# techAgent 系统流程文档
+# teachAgent 系统流程文档
 
 ## 系统架构总览
 
@@ -67,7 +67,7 @@
 |------|------|------|
 | **API 上传** | `POST /api/v1/documents/upload` | multipart 表单上传文件，附带学科/年级/章节/切片策略 |
 | **SQL 导入** | `POST /api/v1/documents/import/sql` | 从外部数据库表导入内容 |
-| **CLI 上传** | `techAgent upload-samples` | 批量上传 `sample_docs/` 目录下的示例文档 |
+| **CLI 上传** | `teachAgent upload-samples` | 批量上传 `sample_docs/` 目录下的示例文档 |
 
 核心服务类：`services/document_service.py:DocumentService`，核心管道：`ingestion/pipeline.py:IngestionPipeline`。
 
@@ -260,7 +260,7 @@ PDF
   -> Embedding + Milvus
 ```
 
-转换参数由 `MINERU_CLI`、`MINERU_TIER`、`MINERU_OCR_MODE`、`MINERU_TIMEOUT_SECONDS` 和 `MINERU_OUTPUT_DIR` 控制。MinerU 使用独立 Python 环境，不加入 techAgent 的 `requirements.txt`。
+转换参数由 `MINERU_CLI`、`MINERU_TIER`、`MINERU_OCR_MODE`、`MINERU_TIMEOUT_SECONDS` 和 `MINERU_OUTPUT_DIR` 控制。MinerU 使用独立 Python 环境，不加入 teachAgent 的 `requirements.txt`。
 
 切片输出格式（统一封装为字典）：
 
@@ -1182,9 +1182,9 @@ python evaluation/cli.py evaluate-auto --limit 50 --subject math
 项目根目录 CLI 对这个能力做了更短的封装：
 
 ```bash
-./techAgent as
-./techAgent as --limit 100 --subject 数学 --grade 七年级
-./techAgent as --metrics faithfulness,answer_relevancy --no-save
+./teachAgent as
+./teachAgent as --limit 100 --subject 数学 --grade 七年级
+./teachAgent as --metrics faithfulness,answer_relevancy --no-save
 ```
 
 前端 **效果评估** 页面也支持 **手动输入** 与 **自动测试集** 两种模式切换；自动测试集模式调用 `/api/v1/evaluation/from-auto`，可按最近样本数量、学科、年级过滤。
@@ -1199,7 +1199,7 @@ python evaluation/cli.py evaluate-auto --limit 50 --subject math
 | `evaluate --from-file test.jsonl` | 从 JSON/JSONL 文件加载数据集评估 |
 | `evaluate --from-file test.jsonl --live` | 实时模式：先通过 RAG 系统回答再评估 |
 | `evaluate-auto --limit 50` | 从自动沉淀样本批量评估 |
-| `./techAgent as --limit 50` | 根目录项目 CLI 封装，等价于从自动沉淀样本评估 |
+| `./teachAgent as --limit 50` | 根目录项目 CLI 封装，等价于从自动沉淀样本评估 |
 | `generate --subject math --count 30` | LLM 生成测试集（question + ground_truth） |
 | `validate --file test.jsonl` | 校验测试集格式、去重、输出分布统计 |
 | `export --min-feedback 1 --limit 50` | 从 QA 历史导出测试集（LLM 补全 ground_truth） |

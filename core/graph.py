@@ -1,4 +1,4 @@
-"""techAgent 的 LangGraph 编排入口。
+"""teachAgent 的 LangGraph 编排入口。
 
 图中只保存可序列化状态；向量库、重排器等运行时对象通过闭包注入节点，
 避免被 LangGraph checkpointer 持久化。

@@ -58,7 +58,7 @@
 - [ ] **Step 2: 确认配置可导入**
 
 ```bash
-cd /path/to/techAgent-creative && python -c "from config import settings; print(settings.ENABLE_DEEP_COMPLEX_MODE, settings.COMPLEX_ACCEPT_TOP1_THRESHOLD)"
+cd /path/to/teachAgent && python -c "from config import settings; print(settings.ENABLE_DEEP_COMPLEX_MODE, settings.COMPLEX_ACCEPT_TOP1_THRESHOLD)"
 ```
 Expected: `True 0.45`
 
@@ -119,7 +119,7 @@ class TestComplexityGradedGate:
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestComplexityGradedGate -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestComplexityGradedGate -v
 ```
 Expected: FAIL — `evaluate_retrieval_gate() got an unexpected keyword argument 'complexity'`
 
@@ -182,7 +182,7 @@ async def retrieval_gate_node(state: RAGState) -> dict:
 - [ ] **Step 5: 运行测试确认通过**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestComplexityGradedGate -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestComplexityGradedGate -v
 ```
 Expected: 4 PASS
 
@@ -241,7 +241,7 @@ class TestSubQueryAnnotation:
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestSubQueryAnnotation -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestSubQueryAnnotation -v
 ```
 Expected: FAIL — `merge_sub_results` doesn't preserve `source_sub_query`, `sub_queries` key not in RAGState
 
@@ -451,7 +451,7 @@ docs, _sub_queries = await hybrid_retrieve(
 - [ ] **Step 7: 运行测试确认通过**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestSubQueryAnnotation -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestSubQueryAnnotation -v
 ```
 Expected: 2 PASS
 
@@ -524,7 +524,7 @@ class TestTwoStageRerank:
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestTwoStageRerank -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestTwoStageRerank -v
 ```
 Expected: PASS (测试逻辑自包含，应直接通过)
 
@@ -625,7 +625,7 @@ async def _two_stage_rerank(
 - [ ] **Step 4: 运行完整测试确认通过**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py -v
 ```
 Expected: 7 PASS (4 from Task 2 + 2 from Task 3 + 1 from Task 4)
 
@@ -684,7 +684,7 @@ class TestSubAnswerSynthesis:
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestSubAnswerSynthesis -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestSubAnswerSynthesis -v
 ```
 Expected: FAIL — `_build_sub_answer_prompt` not defined
 
@@ -842,7 +842,7 @@ import asyncio
 - [ ] **Step 4: 运行测试确认通过**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py::TestSubAnswerSynthesis -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py::TestSubAnswerSynthesis -v
 ```
 Expected: 2 PASS
 
@@ -961,7 +961,7 @@ def _should_use_synthesis(complexity: str, sub_queries: list[str], deep_mode_ena
 - [ ] **Step 3: 运行现有测试确认不退化**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/test_complex_question.py test/test_graph_v1.py -v
+cd /path/to/teachAgent && python -m pytest test/test_complex_question.py test/test_graph_v1.py -v
 ```
 Expected: 现有 graph 测试仍然 PASS
 
@@ -984,21 +984,21 @@ Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
 - [ ] **Step 1: 运行全量单元测试**
 
 ```bash
-cd /path/to/techAgent-creative && python -m pytest test/ -v --ignore=test/test_auto_eval_samples.py
+cd /path/to/teachAgent && python -m pytest test/ -v --ignore=test/test_auto_eval_samples.py
 ```
 Expected: 全部 PASS，无回归
 
 - [ ] **Step 2: 运行 RAGAS 离线评估对比**
 
 ```bash
-cd /path/to/techAgent-creative && python evaluation/cli.py evaluate --from-db --limit 30 --metrics faithfulness,answer_relevancy
+cd /path/to/teachAgent && python evaluation/cli.py evaluate --from-db --limit 30 --metrics faithfulness,answer_relevancy
 ```
 Expected: 评估正常运行，无报错
 
 - [ ] **Step 3: 运行检索离线评估确认门控兼容**
 
 ```bash
-cd /path/to/techAgent-creative && python -c "
+cd /path/to/teachAgent && python -c "
 from evaluation.retrieval_evaluator import evaluate_retrieval_gate
 # 验证旧接口兼容
 result = evaluate_retrieval_gate([{'id': 1, 'text': 'test', 'rerank_score': 0.7}])

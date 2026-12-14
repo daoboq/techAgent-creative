@@ -1,4 +1,4 @@
-"""Create the local MySQL database and initialize techAgent tables."""
+"""Create the local MySQL database and initialize teachAgent tables."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ async def initialize_mysql(skip_create: bool = False) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="创建本地 MySQL 数据库并初始化 techAgent 业务表"
+        description="创建本地 MySQL 数据库并初始化 teachAgent 业务表"
     )
     parser.add_argument(
         "--skip-create",

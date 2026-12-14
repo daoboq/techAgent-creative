@@ -1,10 +1,10 @@
-# techAgent 项目流程图
+# teachAgent 项目流程图
 
 本目录提供三份产物：
 
-- `techAgent-project-flow.drawio`：可编辑的多页 draw.io 文件
-- `techAgent-overview-flow.svg` / `.png`：整体系统数据流
-- `techAgent-langgraph-flow.svg` / `.png`：LangGraph 节点、条件边和 LLM 调用
+- `teachAgent-project-flow.drawio`：可编辑的多页 draw.io 文件
+- `teachAgent-overview-flow.svg` / `.png`：整体系统数据流
+- `teachAgent-langgraph-flow.svg` / `.png`：LangGraph 节点、条件边和 LLM 调用
 
 重新生成图形：
 
@@ -14,7 +14,7 @@ python scripts/generate_flow_diagrams.py
 
 ## 整体数据流
 
-![techAgent 整体数据流](techAgent-overview-flow.png)
+![teachAgent 整体数据流](teachAgent-overview-flow.png)
 
 整体分为四个区域：
 
@@ -25,7 +25,7 @@ python scripts/generate_flow_diagrams.py
 
 ## LangGraph 状态机与 LLM 调用
 
-![LangGraph 状态机](techAgent-langgraph-flow.png)
+![LangGraph 状态机](teachAgent-langgraph-flow.png)
 
 ### LangGraph 节点
 

@@ -1,5 +1,5 @@
 """
-techAgent — FastAPI 应用入口
+teachAgent — FastAPI 应用入口
 
 启动方式:
     python main.py                 # 读取 APP_RELOAD 配置后运行
@@ -107,7 +107,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logger.info("=========================================")
-        logger.info("  techAgent 启动中...")
+        logger.info("  teachAgent 启动中...")
         logger.info(f"  Milvus 模式: Lite (文件: {settings.MILVUS_URI})")
         logger.info(f"  Embedding 模型: {settings.EMBEDDING_MODEL}")
         logger.info(f"  LLM 模型: {settings.LLM_MODEL}")
@@ -127,7 +127,7 @@ def create_app(
         logger.info("系统关闭中...")
 
     app = FastAPI(
-        title="techAgent",
+        title="teachAgent",
         description="基于 RAG 技术的 K12 教育知识工作台，支持文档管理、智能问答和 RAGAS 质量评估。",
         version="1.0.0",
         lifespan=lifespan,
@@ -156,7 +156,7 @@ def create_app(
         if os.path.exists(html_path):
             return FileResponse(html_path)
         return {
-            "app": "techAgent",
+            "app": "teachAgent",
             "version": "1.0.0",
             "status": "running",
             "docs": "/docs",

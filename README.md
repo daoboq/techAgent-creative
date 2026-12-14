@@ -1,20 +1,20 @@
-# techAgent
+# teachAgent
 
-techAgent 是一个面向 K12 教学的本地 RAG 知识工作台，覆盖教材解析、知识库构建、流式问答、引用追溯和回答质量评估。
+teachAgent 是一个面向 K12 教学的本地 RAG 知识工作台，覆盖教材解析、知识库构建、流式问答、引用追溯和回答质量评估。
 
-项目的 PDF 结构化解析能力建立在开源项目 **[MinerU](https://github.com/opendatalab/MinerU)** 之上。MinerU 负责从复杂教材 PDF 中提取页面布局、标题、段落、表格、公式和图片，techAgent 再将结构化结果转成可检索的知识切片并接入 LangGraph 问答流程。
+项目的 PDF 结构化解析能力建立在开源项目 **[MinerU](https://github.com/opendatalab/MinerU)** 之上。MinerU 负责从复杂教材 PDF 中提取页面布局、标题、段落、表格、公式和图片，teachAgent 再将结构化结果转成可检索的知识切片并接入 LangGraph 问答流程。
 
 > 当前应用版本：`1.0.0`
 
 ## 为什么使用 MinerU
 
-教材和教辅 PDF 往往包含多栏排版、图表、公式和跨页内容，只做普通文本抽取容易丢失语义层级。techAgent 使用开源 MinerU 作为文档解析层，重点解决以下问题：
+教材和教辅 PDF 往往包含多栏排版、图表、公式和跨页内容，只做普通文本抽取容易丢失语义层级。teachAgent 使用开源 MinerU 作为文档解析层，重点解决以下问题：
 
 - 保留标题层级和阅读顺序，为章节、小节和知识点划分提供依据。
 - 保留页码、表格、公式和图片信息，避免清洗阶段破坏关键内容。
 - 支持复杂 PDF 的 OCR 和版面解析，可作为 PDF 自动入库入口。
 - 既可自动调用 MinerU，也可直接导入 MinerU 生成的结构化 JSON 或 Markdown。
-- MinerU 在独立 Python 环境中运行，不进入 techAgent 的主依赖环境，便于分别升级和维护。
+- MinerU 在独立 Python 环境中运行，不进入 teachAgent 的主依赖环境，便于分别升级和维护。
 
 MinerU 的安装方式、模型下载和许可证说明请以其官方仓库为准。
 
@@ -37,7 +37,7 @@ MinerU 的安装方式、模型下载和许可证说明请以其官方仓库为�
 
 ### 1. 安装开源 MinerU
 
-请在独立环境中按照 [MinerU 官方文档](https://github.com/opendatalab/MinerU) 安装 MinerU 4.x。techAgent 默认通过 `mineru-kit` 命令调用 MinerU。
+请在独立环境中按照 [MinerU 官方文档](https://github.com/opendatalab/MinerU) 安装 MinerU 4.x。teachAgent 默认通过 `mineru-kit` 命令调用 MinerU。
 
 确认 MinerU 可用后，在 `.env` 中配置：
 
@@ -65,7 +65,7 @@ MINERU_OUTPUT_DIR=./data/mineru_outputs
 
 在 Web 工作台的“文档管理”页上传 PDF，并将切片策略选择为 `mineru`。
 
-techAgent 将依次完成：
+teachAgent 将依次完成：
 
 1. 保存上传的 PDF 并创建文档记录。
 2. 在独立环境运行 MinerU，解析版面、标题、表格、公式和图片。
@@ -134,20 +134,20 @@ MinerU 自动转换结果保存在 `MINERU_OUTPUT_DIR/<doc_id>/`，包括：
 ### 使用 CLI 初始化
 
 ```bash
-git clone https://github.com/daoboq/techAgent-creative.git
-cd techAgent-creative
+git clone https://github.com/daoboq/teachAgent.git
+cd teachAgent
 
-./techAgent setup
-./techAgent db-init
-./techAgent start
+./teachAgent setup
+./teachAgent db-init
+./teachAgent start
 ```
 
-`./techAgent` 是 POSIX Shell 入口。Windows 环境可以使用 Git Bash、WSL，或直接运行：
+`./teachAgent` 是 POSIX Shell 入口。Windows 环境可以使用 Git Bash、WSL，或直接运行：
 
 ```powershell
-python scripts/techAgent.py setup
-python scripts/techAgent.py db-init
-python scripts/techAgent.py start
+python scripts/teachAgent.py setup
+python scripts/teachAgent.py db-init
+python scripts/teachAgent.py start
 ```
 
 启动后访问：
@@ -201,14 +201,14 @@ LLM_MODEL=deepseek-chat
 业务数据默认存储在本地 MySQL 8.0 中。首次运行前，先创建一个专用数据库账号：
 
 ```sql
-CREATE DATABASE IF NOT EXISTS techagent
+CREATE DATABASE IF NOT EXISTS teachagent
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-CREATE USER IF NOT EXISTS 'techagent'@'localhost'
+CREATE USER IF NOT EXISTS 'teachagent'@'localhost'
   IDENTIFIED BY '<你的数据库密码>';
 
-GRANT ALL PRIVILEGES ON techagent.* TO 'techagent'@'localhost';
+GRANT ALL PRIVILEGES ON teachagent.* TO 'teachagent'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
@@ -217,22 +217,22 @@ FLUSH PRIVILEGES;
 ```env
 MYSQL_HOST=127.0.0.1
 MYSQL_PORT=3306
-MYSQL_USER=techagent
+MYSQL_USER=teachagent
 MYSQL_PASSWORD=<你的数据库密码>
-MYSQL_DATABASE=techagent
+MYSQL_DATABASE=teachagent
 MYSQL_CHARSET=utf8mb4
 ```
 
 数据库已手动创建时，初始化业务表：
 
 ```bash
-./techAgent db-init --skip-create
+./teachAgent db-init --skip-create
 ```
 
 数据库尚不存在且账号具备建库权限时，可以直接执行：
 
 ```bash
-./techAgent db-init
+./teachAgent db-init
 ```
 
 初始化脚本会创建或确认以下表：
@@ -245,7 +245,7 @@ MYSQL_CHARSET=utf8mb4
 也可以通过完整 SQLAlchemy URL 覆盖分项配置：
 
 ```env
-DATABASE_URL=mysql+aiomysql://techagent:password@127.0.0.1:3306/techagent?charset=utf8mb4
+DATABASE_URL=mysql+aiomysql://teachagent:password@127.0.0.1:3306/teachagent?charset=utf8mb4
 ```
 
 如果密码包含 `@`、`:`、`/` 等字符，建议使用 `MYSQL_*` 分项配置，程序会自动进行 URL 编码。
@@ -257,9 +257,9 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 ### 上传样例并问答
 
 ```bash
-./techAgent upload-samples --grade 七年级
-./techAgent list-docs
-./techAgent ask "一元一次方程怎么解？" --subject 数学 --grade 七年级
+./teachAgent upload-samples --grade 七年级
+./teachAgent list-docs
+./teachAgent ask "一元一次方程怎么解？" --subject 数学 --grade 七年级
 ```
 
 `upload-samples` 的 `--grade` 为必填参数；命令行上传与 Web 上传使用相同的年级约束。
@@ -267,45 +267,45 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 ### 查看服务状态
 
 ```bash
-./techAgent status
-./techAgent health
-./techAgent logs --lines 120
+./teachAgent status
+./teachAgent health
+./teachAgent logs --lines 120
 ```
 
 ### 停止服务并清理样例
 
 ```bash
-./techAgent delete-samples
-./techAgent stop
+./teachAgent delete-samples
+./teachAgent stop
 ```
 
 ### 更多 CLI 命令
 
 | 命令 | 用途 |
 | --- | --- |
-| `./techAgent help` | 查看完整命令列表 |
-| `./techAgent setup` | 创建 `.env`、虚拟环境并安装依赖 |
-| `./techAgent db-init` | 创建 MySQL 数据库并初始化业务表 |
-| `./techAgent start` | 后台启动服务 |
-| `./techAgent start --reload` | 开发模式启动，Python 文件变化后自动重启 |
-| `./techAgent stop` | 停止服务 |
-| `./techAgent restart` | 重启服务 |
-| `./techAgent status` | 查看 PID 和日志位置 |
-| `./techAgent health` | 调用健康检查 |
-| `./techAgent logs -f` | 持续查看日志 |
-| `./techAgent open` | 打开 Web 工作台 |
-| `./techAgent open --docs` | 打开 OpenAPI 文档 |
+| `./teachAgent help` | 查看完整命令列表 |
+| `./teachAgent setup` | 创建 `.env`、虚拟环境并安装依赖 |
+| `./teachAgent db-init` | 创建 MySQL 数据库并初始化业务表 |
+| `./teachAgent start` | 后台启动服务 |
+| `./teachAgent start --reload` | 开发模式启动，Python 文件变化后自动重启 |
+| `./teachAgent stop` | 停止服务 |
+| `./teachAgent restart` | 重启服务 |
+| `./teachAgent status` | 查看 PID 和日志位置 |
+| `./teachAgent health` | 调用健康检查 |
+| `./teachAgent logs -f` | 持续查看日志 |
+| `./teachAgent open` | 打开 Web 工作台 |
+| `./teachAgent open --docs` | 打开 OpenAPI 文档 |
 
-设置 `APP_RELOAD=true` 可开启 Uvicorn 热重载。热重载只监听 Python 文件，HTML、CSS 和 JS 仍通过刷新浏览器更新；开发完成后可设置 `APP_RELOAD=false` 或运行 `./techAgent start --no-reload` 关闭。
-| `./techAgent list-docs` | 查看已入库文档 |
-| `./techAgent ask "问题"` | 从命令行发起 RAG 问答 |
-| `./techAgent as` | 运行自动样本 RAGAS 评估 |
-| `./techAgent test` | 运行核心回归测试 |
+设置 `APP_RELOAD=true` 可开启 Uvicorn 热重载。热重载只监听 Python 文件，HTML、CSS 和 JS 仍通过刷新浏览器更新；开发完成后可设置 `APP_RELOAD=false` 或运行 `./teachAgent start --no-reload` 关闭。
+| `./teachAgent list-docs` | 查看已入库文档 |
+| `./teachAgent ask "问题"` | 从命令行发起 RAG 问答 |
+| `./teachAgent as` | 运行自动样本 RAGAS 评估 |
+| `./teachAgent test` | 运行核心回归测试 |
 
 CLI 运行状态保存在 `.run/`：
 
-- `.run/techAgent.pid`
-- `.run/techAgent.log`
+- `.run/teachAgent.pid`
+- `.run/teachAgent.log`
 - `.run/sample-docs.json`
 
 ## 问答与检索
@@ -380,9 +380,9 @@ python evaluation/cli.py evaluate --from-file data/test_sets/manual_v1.jsonl --l
 门控通过并成功生成的教育类回答会自动沉淀到 `auto_eval_samples`。闲聊、拒答和异常回答不会被采集。
 
 ```bash
-./techAgent as
-./techAgent as --limit 100
-./techAgent as --subject 数学 --grade 七年级 --metrics faithfulness,answer_relevancy
+./teachAgent as
+./teachAgent as --limit 100
+./teachAgent as --subject 数学 --grade 七年级 --metrics faithfulness,answer_relevancy
 ```
 
 ### 检索评估
@@ -413,9 +413,9 @@ python evaluation/cli.py retrieval-calibrate \
 | `K12_MILVUS_URI` | `./milvus_k12.db` | Milvus Lite 数据文件 |
 | `MYSQL_HOST` | `127.0.0.1` | MySQL 主机 |
 | `MYSQL_PORT` | `3306` | MySQL 端口 |
-| `MYSQL_USER` | `techagent` | MySQL 应用账号 |
+| `MYSQL_USER` | `teachagent` | MySQL 应用账号 |
 | `MYSQL_PASSWORD` | 空 | MySQL 密码，必须写入本地 `.env` |
-| `MYSQL_DATABASE` | `techagent` | 业务数据库名 |
+| `MYSQL_DATABASE` | `teachagent` | 业务数据库名 |
 | `MYSQL_CHARSET` | `utf8mb4` | MySQL 字符集 |
 | `DB_POOL_SIZE` | `10` | SQLAlchemy 连接池大小 |
 | `DB_MAX_OVERFLOW` | `20` | 连接池溢出连接数 |
@@ -436,12 +436,12 @@ python evaluation/cli.py retrieval-calibrate \
 ## 代码结构
 
 ```text
-techAgent-creative/
+teachAgent/
 ├── main.py
 ├── config.py
-├── techAgent
+├── teachAgent
 ├── scripts/
-│   ├── techAgent.py
+│   ├── teachAgent.py
 │   └── init_mysql.py
 ├── api/
 ├── core/
@@ -480,7 +480,7 @@ techAgent-creative/
 运行核心测试：
 
 ```bash
-./techAgent test
+./teachAgent test
 ```
 
 运行更多后端检查：
@@ -512,7 +512,7 @@ techAgent-creative/
 查看服务日志：
 
 ```bash
-./techAgent logs --lines 160
+./teachAgent logs --lines 160
 ```
 
 ### PDF 解析结果缺少标题或表格
@@ -526,7 +526,7 @@ techAgent-creative/
 - 检查 Milvus Lite 文件是否被其他进程占用。
 - 检查 Embedding 模型是否下载成功。
 - 检查 `.env` 中的 LLM 配置。
-- 查看 `.run/techAgent.log` 或 `./techAgent logs`。
+- 查看 `.run/teachAgent.log` 或 `./teachAgent logs`。
 
 ### 首次启动很慢
 
@@ -537,13 +537,13 @@ techAgent-creative/
 先停止服务：
 
 ```bash
-./techAgent stop
+./teachAgent stop
 ```
 
 然后按需备份并清理 `uploaded_docs/`、`milvus_k12.db`、`.run/` 和 `data/mineru_outputs/`。MySQL 数据需要单独备份或删除：
 
 ```sql
-USE techagent;
+USE teachagent;
 DROP TABLE IF EXISTS evaluation_records;
 DROP TABLE IF EXISTS auto_eval_samples;
 DROP TABLE IF EXISTS qa_records;
