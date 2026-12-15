@@ -176,7 +176,7 @@ export function initDocuments() {
     data.append("chapter", chapterInput.value.trim());
     data.append("strategy", strategySelect.value);
 
-    setButtonBusy(uploadButton, true, "正在建立索引…");
+    setButtonBusy(uploadButton, true, "正在上传文件，建立索引需耗时几分钟");
     try {
       const result = await requestJson("/api/v1/documents/upload", {
         method: "POST",
