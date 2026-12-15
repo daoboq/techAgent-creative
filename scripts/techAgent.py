@@ -143,17 +143,17 @@ class HttpClient:
 
 
 def read_env_file(root: Path) -> dict[str, str]:
-    env_path = root / ".env"
-    if not env_path.exists():
-        return {}
-
     values: dict[str, str] = {}
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    for filename in (".env", ".env.local"):
+        env_path = root / filename
+        if not env_path.exists():
             continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip("'\"")
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip("'\"")
     return values
 
 
@@ -168,12 +168,12 @@ def build_base_url(root: Path, explicit_url: str | None = None) -> str:
 
 
 def ensure_env_file(root: Path) -> bool:
-    env_path = root / ".env"
+    env_path = root / ".env.local"
     example_path = root / ".env.example"
     if env_path.exists():
         return False
     if not example_path.exists():
-        raise FileNotFoundError("缺少 .env.example，无法生成 .env")
+        raise FileNotFoundError("缺少 .env.example，无法生成 .env.local")
     shutil.copyfile(example_path, env_path)
     return True
 
@@ -387,7 +387,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     paths.ensure()
 
     env_created = ensure_env_file(root)
-    print("已生成 .env" if env_created else ".env 已存在，跳过覆盖")
+    print("已生成 .env.local" if env_created else ".env.local 已存在，跳过覆盖")
 
     if not args.skip_venv:
         created = ensure_virtualenv(root)
@@ -704,7 +704,7 @@ def add_common_options(parser: argparse.ArgumentParser) -> None:
 
 
 def add_service_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--url", default=None, help="服务地址，默认根据 .env 中 APP_PORT 生成")
+    parser.add_argument("--url", default=None, help="服务地址，默认根据 .env.local/.env 中 APP_PORT 生成")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="HTTP/等待超时时间，单位秒")
 
 
@@ -720,7 +720,7 @@ def build_parser() -> argparse.ArgumentParser:
     help_cmd = subparsers.add_parser("help", help="查看所有可用操作")
     help_cmd.set_defaults(func=cmd_help)
 
-    setup = subparsers.add_parser("setup", help="首次初始化：创建 .env、虚拟环境并安装依赖")
+    setup = subparsers.add_parser("setup", help="首次初始化：创建 .env.local、虚拟环境并安装依赖")
     setup.add_argument("--skip-venv", action="store_true", help="跳过创建 .venv")
     setup.add_argument("--skip-install", action="store_true", help="跳过 pip install")
     setup.set_defaults(func=cmd_setup)

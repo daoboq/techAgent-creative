@@ -16,7 +16,7 @@
     └─────────┬──────────┘          └──────────┬──────────┘
               │                                 │
     ┌─────────▼──────────┐          ┌──────────▼──────────┐
-    │  Milvus Lite        │          │  Embedding Model    │
+    │  Milvus Standalone  │          │  Embedding Model    │
     │  + BM25 混合存储     │◄─────────│  + Reranker + LLM   │
     └────────────────────┘          └─────────────────────┘
 ```
@@ -297,7 +297,7 @@ PDF
 
 ### 1.7.2 Milvus 存储
 
-**存储引擎**：Milvus Lite（嵌入式，文件数据库 `./milvus_k12.db`）
+**存储引擎**：Milvus Standalone（Docker 服务，默认 `http://127.0.0.1:19530`）
 
 **Collection Schema** (`k12_knowledge_base`)：
 
@@ -318,7 +318,7 @@ PDF
 
 ### 1.7.3 BM25 稀疏索引
 
-每次插入/删除操作后，会全量重建 BM25 索引（`_rebuild_bm25_index()`）：
+服务启动、插入和删除后，会从 Milvus 全量重建 BM25 索引（`_rebuild_bm25_index()`）：
 
 ```
 1. 从 Milvus 读取所有 chunk_text
@@ -748,12 +748,12 @@ retrieve → rerank → retrieval_gate
 |------|---------|------|
 | Web 框架 | FastAPI | 异步 API，自动生成 Swagger 文档 |
 | 图编排 | LangGraph | 有状态图编排，MemorySaver 做本地 checkpoint |
-| 向量数据库 | Milvus Lite | 嵌入式，文件存储，无需单独部署 |
+| 向量数据库 | Milvus Standalone | Docker 部署，支持独立服务和持久化卷 |
 | 稀疏检索 | BM25Okapi (rank_bm25) | 内存索引，bigram 中文分词 |
 | 融合算法 | RRF (k=60) | 对偶融合，无需调权 |
 | Embedding | BAAI/bge-small-zh-v1.5 | 512 维，CPU 推理 |
 | Reranker | BAAI/bge-reranker-base | CrossEncoder，sigmoid 归一化 |
-| LLM | OpenAI 兼容接口 | 通过 langchain-openai 调用；默认配置在 `config.py` / `.env` 中切换 |
+| LLM | OpenAI 兼容接口 | 通过 langchain-openai 调用；默认配置在 `config.py` / `.env.local` 中切换 |
 | 数据库 | MySQL 8.0 + aiomysql | 业务数据持久化 |
 | ORM | SQLAlchemy 2.0 (async) | 异步引擎 + session |
 | 流式输出 | SSE (Server-Sent Events) | asyncio.Queue 中转 token |

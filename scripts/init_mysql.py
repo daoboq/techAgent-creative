@@ -26,7 +26,7 @@ EXPECTED_TABLES = {
     "auto_eval_samples",
     "evaluation_records",
 }
-IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
+IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 async def initialize_mysql(skip_create: bool = False) -> list[str]:
@@ -40,7 +40,7 @@ async def initialize_mysql(skip_create: bool = False) -> list[str]:
     database_name = database_url.database or ""
     if not IDENTIFIER_RE.fullmatch(database_name):
         raise RuntimeError(
-            "数据库名只能包含字母、数字和下划线，请检查 MYSQL_DATABASE。"
+            "数据库名只能包含字母、数字、下划线和连字符，请检查 MYSQL_DATABASE。"
         )
 
     if not skip_create:

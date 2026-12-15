@@ -88,7 +88,7 @@ finalize
 ### 混合召回与重排
 
 1. 查询文本经过 BGE Embedding。
-2. Milvus Lite 执行 COSINE 稠密检索。
+2. Milvus 执行 COSINE 稠密检索。
 3. 本地 BM25 执行稀疏检索。
 4. RRF 根据两路排名融合候选。
 5. CrossEncoder 对 `(query, chunk)` 打分并 sigmoid 归一化为 `rerank_score`。

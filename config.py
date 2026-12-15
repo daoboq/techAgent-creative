@@ -1,13 +1,16 @@
-"""全局配置文件：从环境变量和 .env 文件中读取配置"""
+"""全局配置文件：从环境变量和本地环境文件中读取配置"""
 
 import os
 from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 
-load_dotenv()
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# 本地开发优先读取 .env.local；保留 .env 作为兼容回退。
+# override=False 确保操作系统或 shell 中已设置的环境变量优先级最高。
+load_dotenv(os.path.join(BASE_DIR, ".env.local"), override=False)
+load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
 
 
 def build_mysql_database_url(
@@ -65,9 +68,10 @@ class Settings:
         os.path.join(BASE_DIR, "data", "mineru_outputs"),
     )
 
-    # ---------- Milvus Lite 配置 ----------
+    # ---------- Milvus 配置 ----------
     # 注意: 避免用 MILVUS_URI 命名（pymilvus 内部也读这个环境变量，会冲突）
-    MILVUS_URI: str = os.getenv("K12_MILVUS_URI", "./milvus_k12.db")
+    MILVUS_URI: str = os.getenv("K12_MILVUS_URI", "http://127.0.0.1:19530")
+    MILVUS_TOKEN: str = os.getenv("K12_MILVUS_TOKEN", "")
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", os.path.join(BASE_DIR, "uploaded_docs"))
 
     # ---------- Embedding 配置 ----------

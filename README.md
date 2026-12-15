@@ -24,7 +24,7 @@ MinerU 的安装方式、模型下载和许可证说明请以其官方仓库为�
 | --- | --- |
 | MinerU 文档解析 | PDF 自动转换、MinerU JSON 导入、标题与页码保留、表格和公式结构处理 |
 | 文档入库 | PDF、Markdown、TXT、MinerU JSON 上传、清洗、切片、向量化、状态查询和删除 |
-| 混合检索 | Milvus Lite 稠密检索、BM25 稀疏检索、RRF 融合和 Candidate Top-K 控制 |
+| 混合检索 | Milvus 稠密检索、BM25 稀疏检索、RRF 融合和 Candidate Top-K 控制 |
 | 质量门控 | CrossEncoder 重排、相关性阈值、检索质量判断和低置信度拒答 |
 | 复杂问题 | 多查询改写、问题拆解、子问题检索、独立重排、子答案生成和最终合成 |
 | 智能问答 | REST 问答、SSE 流式回答、会话隔离、知识出处和用户反馈 |
@@ -39,7 +39,7 @@ MinerU 的安装方式、模型下载和许可证说明请以其官方仓库为�
 
 请在独立环境中按照 [MinerU 官方文档](https://github.com/opendatalab/MinerU) 安装 MinerU 4.x。techAgent 默认通过 `mineru-kit` 命令调用 MinerU。
 
-确认 MinerU 可用后，在 `.env` 中配置：
+确认 MinerU 可用后，在 `.env.local` 中配置：
 
 ```env
 MINERU_CLI=<mineru-kit 可执行文件路径>
@@ -71,7 +71,7 @@ techAgent 将依次完成：
 2. 在独立环境运行 MinerU，解析版面、标题、表格、公式和图片。
 3. 从 MinerU 输出中提取 `middle_json.json` 和 Markdown。
 4. 按标题层级、页码和 block 类型生成结构化知识切片。
-5. 清洗文本并写入 Milvus Lite 向量库。
+5. 清洗文本并写入 Milvus 向量库。
 6. 更新文档状态、切片数量和转换结果。
 
 也可以直接调用上传接口：
@@ -127,9 +127,29 @@ MinerU 自动转换结果保存在 `MINERU_OUTPUT_DIR/<doc_id>/`，包括：
 ### 环境要求
 
 - Python `3.11` 至 `3.13`
+- Docker Desktop，用于运行 Milvus Standalone
 - 已安装的 [MinerU](https://github.com/opendatalab/MinerU)，仅自动解析 PDF 时需要
 - 可访问 OpenAI 兼容 LLM 接口，默认示例使用 DeepSeek
 - 国内网络建议配置 Hugging Face 镜像
+
+### 启动 Milvus
+
+项目通过 Docker 运行 Milvus Standalone，在项目根目录执行：
+
+```powershell
+docker compose -f docker-compose.milvus.yml up -d
+docker compose -f docker-compose.milvus.yml ps
+```
+
+Milvus 就绪后监听 `http://127.0.0.1:19530`，健康检查端点位于 `http://127.0.0.1:9091/healthz`。如果使用已有的 Milvus 服务，可以跳过这一步，只需在 `.env.local` 中把 `K12_MILVUS_URI` 指向对应地址。
+
+可选的 Attu 可视化界面：
+
+```powershell
+docker run -d --name milvus-attu --network milvus -p 8080:3000 -e MILVUS_URL=milvus-standalone:19530 zilliz/attu:v2.5.12
+```
+
+浏览器访问 <http://localhost:8080>。
 
 ### 使用 CLI 初始化
 
@@ -164,7 +184,7 @@ Linux 或 macOS：
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env.local
 python scripts/init_mysql.py
 python main.py
 ```
@@ -175,12 +195,12 @@ Windows PowerShell：
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env
+Copy-Item .env.example .env.local
 python scripts/init_mysql.py
 python main.py
 ```
 
-首次启动会下载 Embedding 和 Reranker 模型。国内网络可在 `.env` 中配置：
+首次启动会下载 Embedding 和 Reranker 模型。国内网络可在 `.env.local` 中配置：
 
 ```env
 HF_ENDPOINT=https://hf-mirror.com
@@ -212,7 +232,7 @@ GRANT ALL PRIVILEGES ON techagent.* TO 'techagent'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-然后在 `.env` 中填写：
+然后在 `.env.local` 中填写：
 
 ```env
 MYSQL_HOST=127.0.0.1
@@ -284,7 +304,7 @@ SQLite 仅保留为自动化测试使用临时数据库的能力，不再是默�
 | 命令 | 用途 |
 | --- | --- |
 | `./techAgent help` | 查看完整命令列表 |
-| `./techAgent setup` | 创建 `.env`、虚拟环境并安装依赖 |
+| `./techAgent setup` | 创建 `.env.local`、虚拟环境并安装依赖 |
 | `./techAgent db-init` | 创建 MySQL 数据库并初始化业务表 |
 | `./techAgent start` | 后台启动服务 |
 | `./techAgent start --reload` | 开发模式启动，Python 文件变化后自动重启 |
@@ -410,11 +430,12 @@ python evaluation/cli.py retrieval-calibrate \
 | `MINERU_TIER` | `standard` | MinerU 解析档位 |
 | `MINERU_OCR_MODE` | `auto` | OCR 模式 |
 | `MINERU_OUTPUT_DIR` | `./data/mineru_outputs` | MinerU 输出目录 |
-| `K12_MILVUS_URI` | `./milvus_k12.db` | Milvus Lite 数据文件 |
+| `K12_MILVUS_URI` | `http://127.0.0.1:19530` | Milvus Standalone 服务地址 |
+| `K12_MILVUS_TOKEN` | 空 | Milvus 开启鉴权后使用的访问令牌 |
 | `MYSQL_HOST` | `127.0.0.1` | MySQL 主机 |
 | `MYSQL_PORT` | `3306` | MySQL 端口 |
 | `MYSQL_USER` | `techagent` | MySQL 应用账号 |
-| `MYSQL_PASSWORD` | 空 | MySQL 密码，必须写入本地 `.env` |
+| `MYSQL_PASSWORD` | 空 | MySQL 密码，必须写入本地 `.env.local` |
 | `MYSQL_DATABASE` | `techagent` | 业务数据库名 |
 | `MYSQL_CHARSET` | `utf8mb4` | MySQL 字符集 |
 | `DB_POOL_SIZE` | `10` | SQLAlchemy 连接池大小 |
@@ -431,7 +452,7 @@ python evaluation/cli.py retrieval-calibrate \
 | `MAX_RETRIES` | `2` | 普通问题最大重试次数 |
 | `ENABLE_DEEP_COMPLEX_MODE` | `true` | 启用复杂问题深度处理 |
 
-项目使用 `K12_MILVUS_URI`，不要改为通用的 `MILVUS_URI`，避免与 `pymilvus` 读取同名环境变量产生冲突。
+项目使用 `K12_MILVUS_URI`，不要改为通用的 `MILVUS_URI`，避免与 `pymilvus` 读取同名环境变量产生冲突。Milvus 开启鉴权后，在 `.env.local` 中设置 `K12_MILVUS_TOKEN=username:password`。
 
 ## 代码结构
 
@@ -469,9 +490,9 @@ techAgent-creative/
 
 ## 数据与隐私
 
-- `.env`、临时 SQLite 文件、Milvus 数据文件、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
+- `.env.local`、`.env`、临时 SQLite 文件、Docker Milvus 数据目录 `volumes/`、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
 - 正式业务数据存储在本地 MySQL，应使用独立账号、最小权限和定期备份。
-- 仓库只提供 `.env.example`，不得提交真实 API Key 或访问令牌。
+- 仓库只提供 `.env.example` 模板；本地开发配置写入被 `.gitignore` 忽略的 `.env.local`，不得提交真实 API Key 或访问令牌。
 - `uploaded_docs/` 和 `data/mineru_outputs/` 可能包含教材正文、图片或内部资料，发布前应单独审查。
 - 如果需要提交评测集，应先确认其中不包含学生姓名、联系方式或其他个人信息。
 
@@ -522,10 +543,11 @@ techAgent-creative/
 ### `/health` 返回 unhealthy
 
 - 检查 MySQL80 服务是否运行。
-- 检查 `.env` 中的 `MYSQL_*` 配置和数据库账号权限。
-- 检查 Milvus Lite 文件是否被其他进程占用。
+- 检查 `.env.local` 中的 `MYSQL_*` 配置和数据库账号权限。
+- 检查 Docker Desktop 是否运行，以及 `docker compose -f docker-compose.milvus.yml ps` 中三个服务是否均为 `healthy`。
+- 检查 `K12_MILVUS_URI` 是否指向 `http://127.0.0.1:19530` 或已有的 Milvus 服务地址。
 - 检查 Embedding 模型是否下载成功。
-- 检查 `.env` 中的 LLM 配置。
+- 检查 `.env.local` 中的 LLM 配置。
 - 查看 `.run/techAgent.log` 或 `./techAgent logs`。
 
 ### 首次启动很慢
@@ -540,7 +562,13 @@ techAgent-creative/
 ./techAgent stop
 ```
 
-然后按需备份并清理 `uploaded_docs/`、`milvus_k12.db`、`.run/` 和 `data/mineru_outputs/`。MySQL 数据需要单独备份或删除：
+然后停止 Milvus 容器：
+
+```powershell
+docker compose -f docker-compose.milvus.yml down
+```
+
+按需备份并清理 `uploaded_docs/`、`volumes/`、`.run/` 和 `data/mineru_outputs/`。MySQL 数据需要单独备份或删除：
 
 ```sql
 USE techagent;

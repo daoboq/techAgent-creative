@@ -34,7 +34,7 @@ class AppState:
 
 def init_vector_store_sync():
     """
-    同步初始化向量存储（Milvus Lite）。
+    同步初始化向量存储（Milvus）。
     """
     from core.vectorestore import K12VectorStore
 
@@ -108,7 +108,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         logger.info("=========================================")
         logger.info("  techAgent 启动中...")
-        logger.info(f"  Milvus 模式: Lite (文件: {settings.MILVUS_URI})")
+        logger.info(f"  Milvus 地址: {settings.MILVUS_URI}")
         logger.info(f"  Embedding 模型: {settings.EMBEDDING_MODEL}")
         logger.info(f"  LLM 模型: {settings.LLM_MODEL}")
         logger.info(f"  日志级别: {settings.LOG_LEVEL}")

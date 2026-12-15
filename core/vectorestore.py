@@ -9,7 +9,7 @@ from config import settings
 class K12VectorStore:
     """
     K12 混合向量存储：
-    - 稠密检索：Milvus Lite（ANN 搜索）
+    - 稠密检索：Milvus（ANN 搜索）
     - 稀疏检索：本地 BM25（关键词搜索）
     - 融合策略：RRF（倒数排名融合）
     """
@@ -18,15 +18,20 @@ class K12VectorStore:
         self.embedding_model = get_embedding_model()
         self.embedding_dim = get_embedding_dim()  # 动态获取模型输出维度
 
-        # ---------- Milvus Lite 客户端 ----------
-        logger.info(f"初始化 Milvus Lite，数据文件: {settings.MILVUS_URI}")
-        self.milvus_client = MilvusClient(settings.MILVUS_URI)
+        # ---------- Milvus 客户端 ----------
+        logger.info(f"初始化 Milvus，服务地址: {settings.MILVUS_URI}")
+        self.milvus_client = MilvusClient(
+            uri=settings.MILVUS_URI,
+            token=settings.MILVUS_TOKEN,
+        )
         self._init_collection()
 
         # ---------- 本地 BM25 组件 ----------
         self.bm25: BM25Okapi | None = None
         self.bm25_docs: list[dict] = []  # 与 BM25 对应的文档列表
         self.bm25_corpus: list[list[str]] = []  # 分词后的语料库
+        # 重启后从 Milvus 恢复稀疏索引，避免重启后只剩稠密检索。
+        self._rebuild_bm25_index()
 
         logger.info("K12VectorStore 初始化完成")
 
@@ -36,8 +41,8 @@ class K12VectorStore:
         collection_name = settings.MILVUS_COLLECTION
         if self.milvus_client.has_collection(collection_name):
             logger.info(f"集合 '{collection_name}' 已存在，直接加载")
-            self.milvus_client.load_collection(collection_name)
             self._ensure_index()
+            self.milvus_client.load_collection(collection_name)
             return
         logger.info(f"正在创建集合: {collection_name}")
         schema = MilvusClient.create_schema(
@@ -53,13 +58,18 @@ class K12VectorStore:
         schema.add_field("chapter", DataType.VARCHAR, max_length=128)
         schema.add_field("knowledge_point", DataType.VARCHAR, max_length=128)
         schema.add_field("chunk_type", DataType.VARCHAR, max_length=32)
-        self.milvus_client.create_collection(collection_name, schema=schema)
+        self.milvus_client.create_collection(
+            collection_name,
+            schema=schema,
+            consistency_level="Strong",
+        )
         # 创建索引（与 create_collection 分开调用，确保生效）
         self._ensure_index()
+        self.milvus_client.load_collection(collection_name)
         logger.info(f"集合 '{collection_name}' 创建成功")
 
     def _ensure_index(self):
-        """确保向量字段上有索引（Milvus Lite 需要先创建集合再建索引）"""
+        """确保向量字段上有索引。"""
         collection_name = settings.MILVUS_COLLECTION
         logger.info(f"确保索引存在: {collection_name}")
 
@@ -234,7 +244,7 @@ class K12VectorStore:
             filter=filter_str or None,
             limit=top_k,
             output_fields=["chunk_text", "doc_id", "subject", "grade", "chapter", "knowledge_point", "source_file", "file_type", "page"],
-            search_params={"metric_type": "COSINE", "params": {"ef": 10}},
+            search_params={"metric_type": "COSINE", "params": {"nprobe": 10}},
         )
         if not results or not results[0]:
             return []
@@ -381,5 +391,15 @@ class K12VectorStore:
     def collection_stats(self) -> dict:
         """获取集合统计信息"""
         collection_name = settings.MILVUS_COLLECTION
+        try:
+            rows = self.milvus_client.query(
+                collection_name=collection_name,
+                filter="",
+                output_fields=["count(*)"],
+            )
+            if rows:
+                return {"row_count": int(rows[0].get("count(*)", 0))}
+        except Exception as e:
+            logger.warning(f"查询 Milvus 集合行数失败，回退到集合统计信息: {e}")
         stats = self.milvus_client.get_collection_stats(collection_name)
         return {"row_count": stats.get("row_count", 0)}

@@ -99,8 +99,8 @@ class ProjectCliTests(unittest.TestCase):
         self.assertIn("scripts/techAgent.py", content)
         self.assertIn('"$@"', content)
 
-    def test_setup_env_creates_env_from_example_without_overwriting_existing_file(self):
-        env_path = self.root / ".env"
+    def test_setup_env_creates_local_env_from_example_without_overwriting(self):
+        env_path = self.root / ".env.local"
 
         created = self.cli.ensure_env_file(self.root)
         self.assertTrue(created)
@@ -110,6 +110,15 @@ class ProjectCliTests(unittest.TestCase):
         created_again = self.cli.ensure_env_file(self.root)
         self.assertFalse(created_again)
         self.assertEqual("APP_PORT=9000\n", env_path.read_text(encoding="utf-8"))
+
+    def test_read_env_file_prefers_local_file_over_compatibility_file(self):
+        (self.root / ".env").write_text("APP_PORT=8000\nONLY_BASE=base\n", encoding="utf-8")
+        (self.root / ".env.local").write_text("APP_PORT=9000\n", encoding="utf-8")
+
+        values = self.cli.read_env_file(self.root)
+
+        self.assertEqual("9000", values["APP_PORT"])
+        self.assertEqual("base", values["ONLY_BASE"])
 
     def test_runtime_paths_are_kept_under_run_directory(self):
         paths = self.cli.RuntimePaths.from_root(self.root)

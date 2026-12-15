@@ -219,7 +219,7 @@ def run_unit_tests(verbose: bool = False) -> TestResult:
 
 # ==================== 集成测试 ====================
 
-# 共享 vector_store 实例，避免 Milvus Lite 多实例并发冲突
+# 共享 vector_store 实例，避免测试过程中重复加载模型和重复连接 Milvus
 _shared_store = None
 
 
