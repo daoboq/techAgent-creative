@@ -727,7 +727,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     db_init = subparsers.add_parser(
         "db-init",
-        help="创建本地 MySQL 数据库并初始化业务表",
+        help="初始化 MySQL 业务数据库并创建业务表",
     )
     db_init.add_argument(
         "--skip-create",

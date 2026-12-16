@@ -1,4 +1,4 @@
-"""Create the local MySQL database and initialize techAgent tables."""
+"""Initialize the MySQL business database and techAgent tables."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ async def initialize_mysql(skip_create: bool = False) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="创建本地 MySQL 数据库并初始化 techAgent 业务表"
+        description="初始化 MySQL 业务数据库并创建 techAgent 数据表"
     )
     parser.add_argument(
         "--skip-create",
@@ -94,7 +94,7 @@ def main() -> int:
         tables = asyncio.run(initialize_mysql(skip_create=args.skip_create))
     except Exception as exc:
         print(f"MySQL 初始化失败: {exc}")
-        print("请检查 .env 中的 MYSQL_* 配置、账号权限和 MySQL80 服务状态。")
+        print("请检查 .env.local 中的 MYSQL_* 配置、账号权限，以及 MySQL 容器或本地服务是否正在运行。")
         return 1
 
     print(f"MySQL 已就绪: {redact_database_url(settings.DATABASE_URL)}")

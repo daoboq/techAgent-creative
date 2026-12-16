@@ -1,9 +1,31 @@
 ﻿version: '3.5'
 
 services:
+  mysql:
+    container_name: techagent-mysql
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env.local 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-techAgent_creative}
+      MYSQL_USER: ${MYSQL_USER:-techagent}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env.local 中设置 MYSQL_PASSWORD}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   etcd:
     container_name: milvus-etcd
     image: quay.io/coreos/etcd:v3.5.16
+    restart: unless-stopped
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
       - ETCD_AUTO_COMPACTION_RETENTION=1000
@@ -21,6 +43,7 @@ services:
   minio:
     container_name: milvus-minio
     image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    restart: unless-stopped
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
@@ -39,6 +62,7 @@ services:
   standalone:
     container_name: milvus-standalone
     image: milvusdb/milvus:v2.5.4
+    restart: unless-stopped
     command: ["milvus", "run", "standalone"]
     security_opt:
     - seccomp:unconfined

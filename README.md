@@ -127,21 +127,27 @@ MinerU 自动转换结果保存在 `MINERU_OUTPUT_DIR/<doc_id>/`，包括：
 ### 环境要求
 
 - Python `3.11` 至 `3.13`
-- Docker Desktop，用于运行 Milvus Standalone
+- Docker Desktop，用于运行 MySQL 8.0 与 Milvus Standalone
 - 已安装的 [MinerU](https://github.com/opendatalab/MinerU)，仅自动解析 PDF 时需要
 - 可访问 OpenAI 兼容 LLM 接口，默认示例使用 DeepSeek
 - 国内网络建议配置 Hugging Face 镜像
 
-### 启动 Milvus
+### 启动数据库容器（MySQL + Milvus）
 
-项目通过 Docker 运行 Milvus Standalone，在项目根目录执行：
+项目通过 Docker Compose 统一运行 MySQL 8.0 和 Milvus Standalone（包含 etcd、MinIO），在项目根目录执行：
 
 ```powershell
-docker compose -f docker-compose.milvus.yml up -d
-docker compose -f docker-compose.milvus.yml ps
+docker compose --env-file .env.local up -d
+docker compose --env-file .env.local ps
 ```
 
-Milvus 就绪后监听 `http://127.0.0.1:19530`，健康检查端点位于 `http://127.0.0.1:9091/healthz`。如果使用已有的 Milvus 服务，可以跳过这一步，只需在 `.env.local` 中把 `K12_MILVUS_URI` 指向对应地址。
+MySQL 就绪后监听 `127.0.0.1:3306`，数据持久化到 `./volumes/mysql`。首次启动后初始化业务表：
+
+```powershell
+python scripts/init_mysql.py --skip-create
+```
+
+Milvus 就绪后监听 `http://127.0.0.1:19530`，健康检查端点位于 `http://127.0.0.1:9091/healthz`。如果使用已有的 MySQL 或 Milvus 服务，可以跳过对应容器，只需在 `.env.local` 中把 `MYSQL_*` 或 `K12_MILVUS_URI` 指向已有服务地址。
 
 可选的 Attu 可视化界面：
 
@@ -216,44 +222,27 @@ LLM_MODEL=deepseek-chat
 
 `LLM_BASE_URL` 和 `LLM_MODEL` 可替换为其他 OpenAI 兼容服务。
 
-### 本地 MySQL 配置
+### MySQL 配置
 
-业务数据默认存储在本地 MySQL 8.0 中。首次运行前，先创建一个专用数据库账号：
-
-```sql
-CREATE DATABASE IF NOT EXISTS techagent
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-CREATE USER IF NOT EXISTS 'techagent'@'localhost'
-  IDENTIFIED BY '<你的数据库密码>';
-
-GRANT ALL PRIVILEGES ON techagent.* TO 'techagent'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-然后在 `.env.local` 中填写：
+业务数据默认存储在 Docker Compose 启动的 MySQL 8.0 中。首次启动前，在 `.env.local` 中填写：
 
 ```env
 MYSQL_HOST=127.0.0.1
 MYSQL_PORT=3306
 MYSQL_USER=techagent
 MYSQL_PASSWORD=<你的数据库密码>
-MYSQL_DATABASE=techagent
+MYSQL_ROOT_PASSWORD=<root 密码>
+MYSQL_DATABASE=techAgent_creative
 MYSQL_CHARSET=utf8mb4
 ```
 
-数据库已手动创建时，初始化业务表：
+Compose 首次创建 `./volumes/mysql` 时，会根据上述 `MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD` 自动创建业务库与应用账号。数据库就绪后初始化业务表：
 
-```bash
-./techAgent db-init --skip-create
+```powershell
+python scripts/init_mysql.py --skip-create
 ```
 
-数据库尚不存在且账号具备建库权限时，可以直接执行：
-
-```bash
-./techAgent db-init
-```
+如果继续使用已有的本地 MySQL，可参考 `.env.example` 在 `.env.local` 中配置本地连接信息，再执行 `python scripts/init_mysql.py`。容器默认创建的是空库，原有本地数据需要先通过 `mysqldump` 导出，再导入 `techagent-mysql`。
 
 初始化脚本会创建或确认以下表：
 
@@ -490,8 +479,8 @@ techAgent-creative/
 
 ## 数据与隐私
 
-- `.env.local`、`.env`、临时 SQLite 文件、Docker Milvus 数据目录 `volumes/`、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
-- 正式业务数据存储在本地 MySQL，应使用独立账号、最小权限和定期备份。
+- `.env.local`、`.env`、临时 SQLite 文件、Docker 数据目录 `volumes/`、上传文档、MinerU 解析产物和运行日志均已加入 `.gitignore`。
+- 正式业务数据存储在 Docker MySQL 的数据目录 `./volumes/mysql`，应使用独立账号、最小权限和定期备份。
 - 仓库只提供 `.env.example` 模板；本地开发配置写入被 `.gitignore` 忽略的 `.env.local`，不得提交真实 API Key 或访问令牌。
 - `uploaded_docs/` 和 `data/mineru_outputs/` 可能包含教材正文、图片或内部资料，发布前应单独审查。
 - 如果需要提交评测集，应先确认其中不包含学生姓名、联系方式或其他个人信息。
@@ -542,9 +531,8 @@ techAgent-creative/
 
 ### `/health` 返回 unhealthy
 
-- 检查 MySQL80 服务是否运行。
+- 检查 Docker Desktop 是否运行，以及 `docker compose --env-file .env.local ps` 中 `techagent-mysql`、`milvus-etcd`、`milvus-minio`、`milvus-standalone` 是否均为 `healthy`。
 - 检查 `.env.local` 中的 `MYSQL_*` 配置和数据库账号权限。
-- 检查 Docker Desktop 是否运行，以及 `docker compose -f docker-compose.milvus.yml ps` 中三个服务是否均为 `healthy`。
 - 检查 `K12_MILVUS_URI` 是否指向 `http://127.0.0.1:19530` 或已有的 Milvus 服务地址。
 - 检查 Embedding 模型是否下载成功。
 - 检查 `.env.local` 中的 LLM 配置。
@@ -562,20 +550,16 @@ techAgent-creative/
 ./techAgent stop
 ```
 
-然后停止 Milvus 容器：
+然后停止并移除数据库容器：
 
 ```powershell
-docker compose -f docker-compose.milvus.yml down
+docker compose --env-file .env.local down
 ```
 
-按需备份并清理 `uploaded_docs/`、`volumes/`、`.run/` 和 `data/mineru_outputs/`。MySQL 数据需要单独备份或删除：
+按需备份并清理 `uploaded_docs/`、`volumes/`、`.run/` 和 `data/mineru_outputs/`。MySQL 业务数据位于 `volumes/mysql`，删除该目录会清空业务库：
 
-```sql
-USE techagent;
-DROP TABLE IF EXISTS evaluation_records;
-DROP TABLE IF EXISTS auto_eval_samples;
-DROP TABLE IF EXISTS qa_records;
-DROP TABLE IF EXISTS documents;
+```powershell
+Remove-Item -Recurse -Force .\volumes\mysql
 ```
 
 删除 MySQL 表或向量库会丢失已入库文档、问答记录和评估历史。
