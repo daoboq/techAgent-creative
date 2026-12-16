@@ -84,6 +84,18 @@ services:
       - "etcd"
       - "minio"
 
+  attu:
+    container_name: milvus-attu
+    image: zilliz/attu:v2.5.12
+    restart: unless-stopped
+    environment:
+      MILVUS_URL: milvus-standalone:19530
+    ports:
+      - "8080:3000"
+    depends_on:
+      standalone:
+        condition: service_healthy
+
 networks:
   default:
     name: milvus

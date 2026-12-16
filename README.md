@@ -159,13 +159,11 @@ python scripts/init_mysql.py --skip-create
 
 Milvus 就绪后监听 `http://127.0.0.1:19530`，健康检查端点位于 `http://127.0.0.1:9091/healthz`。如果使用已有的 MySQL 或 Milvus 服务，可以跳过对应容器，只需在 `.env.local` 中把 `MYSQL_*` 或 `K12_MILVUS_URI` 指向已有服务地址。
 
-可选的 Attu 可视化界面：
+Attu 可视化界面已包含在 Compose 编排中，并会等待 Milvus 就绪后启动。浏览器访问 <http://localhost:8080> 即可管理 Milvus。如果只需要单独启动 Attu，可执行：
 
 ```powershell
-docker run -d --name milvus-attu --network milvus -p 8080:3000 -e MILVUS_URL=milvus-standalone:19530 zilliz/attu:v2.5.12
+docker compose --env-file .env.local up -d attu
 ```
-
-浏览器访问 <http://localhost:8080>。
 
 ### 使用 CLI 初始化
 
