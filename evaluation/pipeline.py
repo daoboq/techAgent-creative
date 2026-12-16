@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
 
 from datasets import Dataset
 
@@ -23,6 +22,7 @@ from evaluation.ragas_evaluator import RAGASEvaluator
 from evaluation.schemas import EvalResult, eval_result_to_dict, sanitize_for_json_storage
 from models.db_models import EvaluationRecord, get_session_maker
 from services.rag_service import RAGService
+from utils.beijing_time import beijing_now_iso
 from utils.logger import logger
 
 
@@ -68,7 +68,7 @@ async def run_evaluation(
     # 3. 附加元信息
     result.extra = {
         "name": name,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": beijing_now_iso(),
         "elapsed_seconds": round(elapsed, 2),
         "sample_count": len(dataset),
         "llm_model": settings.LLM_MODEL,

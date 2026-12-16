@@ -4,9 +4,9 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncAttrs
 import uuid
-from datetime import datetime
 
 from config import settings
+from utils.beijing_time import beijing_now
 from utils.logger import logger
 
 
@@ -29,8 +29,8 @@ class Document(Base):
     chunk_count = Column(Integer, default=0)
     status = Column(String(16), default="pending")  # pending, processing, completed, failed
     error_message = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=beijing_now)
+    updated_at = Column(DateTime, default=beijing_now, onupdate=beijing_now)
 
 
 # ==================== 问答记录表 ====================
@@ -50,7 +50,7 @@ class QARecord(Base):
     relevance_score = Column(Float, default=0.0)
     feedback = Column(Integer, default=0)                # 1: 好评, -1: 差评, 0: 未反馈
     latency_ms = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=beijing_now)
 
 
 # ==================== 自动评估样本表 ====================
@@ -74,7 +74,7 @@ class AutoEvalSample(Base):
     retrieval_metrics = Column(JSON, default=dict)
     retrieval_attempts = Column(JSON, default=list)
     latency_ms = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=beijing_now, index=True)
 
 
 # ==================== 评估结果表 ====================
@@ -91,7 +91,7 @@ class EvaluationRecord(Base):
     samples = Column(JSON, default=list)           # 每个样本的得分详情
     config_snapshot = Column(JSON, default=dict)   # 评估时的系统配置快照
     elapsed_seconds = Column(Float, default=0.0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=beijing_now)
 
 
 # ==================== 数据库初始化 ====================
