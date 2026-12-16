@@ -98,6 +98,7 @@ class RAGService:
             "retrieval_attempts": [],
             "retrieval_metrics": {},
             "retrieval_decision": {},
+            "evidence_requirement": "",
             "abstain_reason": "",
             "sub_queries": [],
 

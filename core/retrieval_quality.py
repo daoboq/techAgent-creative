@@ -122,6 +122,7 @@ def evaluate_retrieval_gate(
     accept_top1_threshold: float | None = None,
     complexity: str = "medium",
     sub_queries: list[str] | None = None,
+    evidence_requirement: str | None = None,
 ) -> RetrievalDecision:
     """在线检索质量门控 —— 决定检回来的文档能不能用、要不要重试、还是放弃回答。
 
@@ -177,6 +178,16 @@ def evaluate_retrieval_gate(
         subquery_top1_threshold=top1_min,
     )
 
+    if evidence_requirement == "unit_outline" and not docs:
+        logger.info("检索门控: action=abstain, reason=required_outline_missing")
+        return {
+            "action": "abstain",
+            "reason_codes": ["required_outline_missing"],
+            "metrics": metrics,
+            "suggested_strategy": None,
+            "suggested_plan": None,
+        }
+
     # ── 分支 1: 空召回 ──
     if not docs:
         action = "retry" if retry_count < max_retries else "abstain"
@@ -206,6 +217,34 @@ def evaluate_retrieval_gate(
             "suggested_strategy": None,
             "suggested_plan": None,
         }
+
+    if evidence_requirement == "unit_outline":
+        outline_scores = [
+            float(doc.get("rerank_score", 0.0))
+            for doc in docs
+            if doc.get("chunk_type") == "outline" or doc.get("_source") == "outline"
+        ]
+        if not outline_scores:
+            logger.info("检索门控: action=abstain, reason=required_outline_missing")
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_outline_missing"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
+        if max(outline_scores) < relevant_min:
+            logger.info(
+                "检索门控: action=abstain, reason=required_outline_weak, score=%.4f",
+                max(outline_scores),
+            )
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_outline_weak"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
 
     # ── 分支 3: 复杂问题必须覆盖每个子问题 ──
     if use_subquery_gate and metrics["covered_subquery_count"] < metrics["total_subquery_count"]:

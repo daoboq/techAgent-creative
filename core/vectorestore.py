@@ -118,6 +118,8 @@ class K12VectorStore:
                 "chapter": chunk.get("chapter", ""),
                 "knowledge_point": chunk.get("knowledge_point", ""),
                 "chunk_type": chunk.get("chunk_type", "text"),
+                "unit": chunk.get("unit", ""),
+                "section_path": chunk.get("section_path", ""),
                 "page": chunk.get("page", 0),
                 "source_file": chunk.get("source_file", ""),
                 "file_type": chunk.get("file_type", ""),
@@ -138,6 +140,38 @@ class K12VectorStore:
 
         return ids
 
+    def replace_document_chunks(self, doc_id: str, chunks: list[dict]) -> list[int]:
+        """Replace one document without deleting its old index before inserts succeed."""
+        if not chunks:
+            raise ValueError("替换切片不能为空")
+        if any(chunk.get("doc_id") != doc_id for chunk in chunks):
+            raise ValueError("替换切片的 doc_id 必须与目标文档一致")
+
+        collection_name = settings.MILVUS_COLLECTION
+        old_rows = self.milvus_client.query(
+            collection_name=collection_name,
+            filter=f"doc_id == '{doc_id}'",
+            output_fields=["id"],
+            limit=10000,
+        )
+        old_ids = [int(row["id"]) for row in old_rows if row.get("id") is not None]
+        new_ids = self.insert_chunks(chunks)
+        if old_ids:
+            try:
+                self.milvus_client.delete(
+                    collection_name=collection_name,
+                    ids=old_ids,
+                )
+            except Exception:
+                self.milvus_client.delete(
+                    collection_name=collection_name,
+                    ids=new_ids,
+                )
+                self._rebuild_bm25_index()
+                raise
+        self._rebuild_bm25_index()
+        return new_ids
+
     def _rebuild_bm25_index(self):
         """
         从 Milvus 中读取所有数据，重建本地 BM25 索引。
@@ -149,7 +183,21 @@ class K12VectorStore:
             result = self.milvus_client.query(
                 collection_name=collection_name,
                 filter="",
-                output_fields=["id", "chunk_text", "doc_id", "subject", "grade", "chapter", "knowledge_point", "source_file", "file_type", "page"],
+                output_fields=[
+                    "id",
+                    "chunk_text",
+                    "doc_id",
+                    "subject",
+                    "grade",
+                    "chapter",
+                    "knowledge_point",
+                    "chunk_type",
+                    "unit",
+                    "section_path",
+                    "source_file",
+                    "file_type",
+                    "page",
+                ],
                 limit=10000,
             )
         except Exception as e:
@@ -243,7 +291,20 @@ class K12VectorStore:
             data=[query_vec],
             filter=filter_str or None,
             limit=top_k,
-            output_fields=["chunk_text", "doc_id", "subject", "grade", "chapter", "knowledge_point", "source_file", "file_type", "page"],
+            output_fields=[
+                "chunk_text",
+                "doc_id",
+                "subject",
+                "grade",
+                "chapter",
+                "knowledge_point",
+                "chunk_type",
+                "unit",
+                "section_path",
+                "source_file",
+                "file_type",
+                "page",
+            ],
             search_params={"metric_type": "COSINE", "params": {"nprobe": 10}},
         )
         if not results or not results[0]:
@@ -263,6 +324,9 @@ class K12VectorStore:
                 "grade": hit["entity"].get("grade", ""),
                 "chapter": hit["entity"].get("chapter", ""),
                 "knowledge_point": hit["entity"].get("knowledge_point", ""),
+                "chunk_type": hit["entity"].get("chunk_type", "text"),
+                "unit": hit["entity"].get("unit", ""),
+                "section_path": hit["entity"].get("section_path", ""),
                 "source_file": hit["entity"].get("source_file", ""),
                 "file_type": hit["entity"].get("file_type", ""),
                 "page": hit["entity"].get("page", 0),
@@ -315,6 +379,9 @@ class K12VectorStore:
                 "grade": doc.get("grade", ""),
                 "chapter": doc.get("chapter", ""),
                 "knowledge_point": doc.get("knowledge_point", ""),
+                "chunk_type": doc.get("chunk_type", "text"),
+                "unit": doc.get("unit", ""),
+                "section_path": doc.get("section_path", ""),
                 "source_file": doc.get("source_file", ""),
                 "file_type": doc.get("file_type", ""),
                 "page": doc.get("page", 0),
@@ -322,6 +389,64 @@ class K12VectorStore:
             })
 
         return results
+
+    def search_outline(
+        self,
+        *,
+        unit: str,
+        subject: str | None = None,
+        grade: str | None = None,
+        top_k: int = 5,
+    ) -> list[dict]:
+        """Fetch canonical unit outlines by exact metadata instead of ANN ranking."""
+        if not unit:
+            return []
+        clauses = ["chunk_type == 'outline'", f"chapter == '{unit}'"]
+        if subject:
+            clauses.append(f"subject == '{subject}'")
+        if grade:
+            clauses.append(f"grade == '{grade}'")
+        rows = self.milvus_client.query(
+            collection_name=settings.MILVUS_COLLECTION,
+            filter=" and ".join(clauses),
+            output_fields=[
+                "id",
+                "chunk_text",
+                "doc_id",
+                "subject",
+                "grade",
+                "chapter",
+                "knowledge_point",
+                "chunk_type",
+                "unit",
+                "section_path",
+                "source_file",
+                "file_type",
+                "page",
+            ],
+            limit=top_k,
+        )
+        return [
+            {
+                "id": row.get("id"),
+                "text": row.get("chunk_text", ""),
+                "score": 1.0,
+                "fusion_score": 1.0,
+                "doc_id": row.get("doc_id", ""),
+                "subject": row.get("subject", ""),
+                "grade": row.get("grade", ""),
+                "chapter": row.get("chapter", ""),
+                "knowledge_point": row.get("knowledge_point", ""),
+                "chunk_type": row.get("chunk_type", "outline"),
+                "unit": row.get("unit", unit),
+                "section_path": row.get("section_path", ""),
+                "source_file": row.get("source_file", ""),
+                "file_type": row.get("file_type", ""),
+                "page": row.get("page", 0),
+                "_source": "outline",
+            }
+            for row in rows
+        ]
 
     def _rrf_fusion(self, dense_results: list[dict], sparse_results: list[dict], top_k: int) -> list[dict]:
         """RRF（倒数排名融合）合并两路检索结果"""

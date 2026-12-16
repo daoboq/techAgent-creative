@@ -16,7 +16,7 @@ from config import settings
 from core.nodes.chitchat import chitchat_node
 from core.nodes.generator import generate_sub_answers, llm_generate_stream, synthesize_final_answer
 from core.nodes.query_classifier import classify_intent_async, classify_query_with_fallback
-from core.nodes.retriever import build_retry_plan, hybrid_retrieve
+from core.nodes.retriever import build_retry_plan, detect_evidence_requirement, hybrid_retrieve
 from core.reranker import CrossEncoderReranker, RerankerUnavailableError
 from core.retrieval_quality import evaluate_retrieval_gate
 from core.state import MAX_ROUNDS, RAGState
@@ -46,13 +46,23 @@ async def classify_node(state: RAGState) -> dict:
     """意图与复杂度分类节点。非教育问题直接转闲聊分支。"""
     intent = await classify_intent_async(state["query"])
     complexity = await classify_query_with_fallback(state["query"]) if intent == "educational" else "simple"
+    evidence_requirement = (
+        detect_evidence_requirement(state["query"])
+        if intent == "educational"
+        else ""
+    )
     logger.info(
-        "classify: intent=%s, complexity=%s, query=%s",
+        "classify: intent=%s, complexity=%s, evidence=%s, query=%s",
         intent,
         complexity,
+        evidence_requirement or "none",
         state["query"][:50],
     )
-    return {"intent": intent, "complexity": complexity}
+    return {
+        "intent": intent,
+        "complexity": complexity,
+        "evidence_requirement": evidence_requirement,
+    }
 
 async def retrieve_node(state: RAGState, vector_store: K12VectorStore) -> dict:
     """候选召回节点：只负责召回，不在这里做质量判断。"""
@@ -66,6 +76,7 @@ async def retrieve_node(state: RAGState, vector_store: K12VectorStore) -> dict:
         grade=state.get("grade"),
         retrieval_plan=state.get("retrieval_plan"),
         candidate_top_k=settings.RETRIEVAL_CANDIDATE_TOP_K,
+        evidence_requirement=state.get("evidence_requirement"),
     )
     latency_ms = round((time.perf_counter() - started) * 1000, 3)
     logger.info(
@@ -184,6 +195,7 @@ async def retrieval_gate_node(state: RAGState) -> dict:
         reranker_available=state.get("reranker_available", False),
         complexity=state.get("complexity", "medium"),
         sub_queries=state.get("sub_queries", []),
+        evidence_requirement=state.get("evidence_requirement"),
     )
     attempt = {
         "retry_count": state.get("retry_count", 0),
@@ -249,7 +261,10 @@ async def generate_node(state: RAGState) -> dict:
         )
         return {"answer": full_answer, "retrieved_docs": docs}
 
-    docs = all_docs[: settings.GENERATION_CONTEXT_TOP_K]
+    docs = _select_generation_context(
+        all_docs,
+        evidence_requirement=state.get("evidence_requirement", ""),
+    )
     async for token in llm_generate_stream(
         query=state["query"],
         context_docs=docs,
@@ -259,6 +274,35 @@ async def generate_node(state: RAGState) -> dict:
         await stream_queues.emit(queue_id, token)
     logger.info("generate: context_docs=%d, answer_chars=%d", len(docs), len(full_answer))
     return {"answer": full_answer, "retrieved_docs": docs}
+
+
+def _select_generation_context(
+    docs: list[dict],
+    *,
+    evidence_requirement: str = "",
+) -> list[dict]:
+    """Keep required structural evidence ahead of the normal top-K truncation."""
+    limit = settings.GENERATION_CONTEXT_TOP_K
+    if evidence_requirement != "unit_outline":
+        return docs[:limit]
+    outlines = [
+        doc
+        for doc in docs
+        if doc.get("chunk_type") == "outline" or doc.get("_source") == "outline"
+    ]
+    if not outlines:
+        return docs[:limit]
+    selected = [outlines[0]]
+    seen = {outlines[0].get("id", outlines[0].get("text", ""))}
+    for doc in docs:
+        identity = doc.get("id", doc.get("text", ""))
+        if identity in seen:
+            continue
+        selected.append(doc)
+        seen.add(identity)
+        if len(selected) >= limit:
+            break
+    return selected
 
 
 def _should_use_synthesis(

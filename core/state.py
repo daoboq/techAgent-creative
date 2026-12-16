@@ -24,6 +24,7 @@ class RAGState(TypedDict):
     retrieval_attempts: list[dict]
     retrieval_metrics: dict
     retrieval_decision: dict
+    evidence_requirement: str
     abstain_reason: str
     retrieval_latency_ms: float
     rerank_latency_ms: float

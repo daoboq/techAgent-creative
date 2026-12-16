@@ -22,9 +22,45 @@ _PAGE_MARKER_RE = re.compile(
 )
 _MARKDOWN_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _PAGE_NOISE_RE = re.compile(r"^\s*\d{1,5}\s*$")
-_HEADING_TYPES = {"title", "heading", "header"}
+_HEADING_TYPES = {"title", "heading", "doc_title", "paragraph_title"}
 _TEXT_TYPES = {"text", "paragraph", "list", "code"}
 _STRUCTURAL_TYPES = {"table", "equation", "formula", "image", "figure"}
+_FURNITURE_TYPES = {"header", "footer", "page_number", "page_header", "page_footer"}
+_UNIT_HEADING_RE = re.compile(
+    r"^(?P<unit>第[一二三四五六七八九十百零〇0-9]+单元|Unit\s*\d+)(?:\s+|$)"
+)
+_ARTICLE_LINE_RE = re.compile(
+    r"^\s*(?P<number>\d{1,2})\s*\*?\s*(?P<title>.+?)\s*/\s*"
+    r"(?P<author>.+?)\s+(?P<page>\d{1,3})\s*$"
+)
+_CONTINUATION_LINE_RE = re.compile(
+    r"^\s*(?P<title>——.+?)\s*/\s*(?P<author>.+?)\s+(?P<page>\d{1,3})\s*$"
+)
+_ARTICLE_TITLE_ONLY_RE = re.compile(
+    r"^\s*(?P<number>\d{1,2})\s*\*?\s*(?P<title>[^/]+?)\s*$"
+)
+_FOOTNOTE_MARK_RE = re.compile(r"(?:\$\^\{?[①-⑳]\}?\$|\^\{?[①-⑳]\}?|[①-⑳])")
+_PEDAGOGICAL_TITLES = {
+    "写作",
+    "写作实践",
+    "口语交际",
+    "综合性学习",
+    "名著导读",
+    "读读写写",
+    "思考探究",
+    "积累拓展",
+    "预习",
+    "阅读提示",
+    "课外古诗词诵读",
+}
+_STANDALONE_SECTION_TITLES = {
+    "写作",
+    "写作实践",
+    "口语交际",
+    "综合性学习",
+    "名著导读",
+    "课外古诗词诵读",
+}
 
 
 @dataclass
@@ -37,10 +73,40 @@ class _MineruBlock:
 
 
 @dataclass
+class _OutlineArticle:
+    number: str
+    title: str
+    author: str
+    page: int = 0
+
+    @property
+    def display_title(self) -> str:
+        return f"{self.number} {self.title}"
+
+
+@dataclass
+class _UnitOutline:
+    title: str
+    page: int
+    articles: list[_OutlineArticle] = field(default_factory=list)
+    other_entries: list[str] = field(default_factory=list)
+
+    def to_text(self) -> str:
+        lines = [f"【{self.title}｜单元目录】", "阅读课文："]
+        for article in self.articles:
+            suffix = f" / {article.author}" if article.author else ""
+            lines.append(f"{article.display_title}{suffix}")
+        if self.other_entries:
+            lines.extend(["", "其他板块：", *self.other_entries])
+        return "\n".join(lines).strip()
+
+
+@dataclass
 class _PendingChunk:
     texts: list[str] = field(default_factory=list)
     block_type: str = "text"
     page: int = 0
+    unit: str = ""
     chapter: str = ""
     section: str = ""
     heading_path: list[str] = field(default_factory=list)
@@ -72,6 +138,7 @@ def split_mineru_file(
             "Markdown 需包含 # 标题或 page 标记"
         )
 
+    outlines, outline_pages = _extract_unit_outlines(blocks)
     chunks = _split_blocks(
         blocks,
         source_file=source_file or path.name,
@@ -82,6 +149,8 @@ def split_mineru_file(
         max_chars=max_chars,
         overlap=overlap,
         doc_id=doc_id or str(uuid.uuid4()),
+        outlines=outlines,
+        outline_pages=outline_pages,
     )
     logger.info(
         "MinerU 结构化切片完成: file=%s, blocks=%d, chunks=%d",
@@ -113,12 +182,19 @@ def _load_json_blocks(raw: str) -> list[_MineruBlock]:
         text = _extract_block_text(item, block_type)
         if not text:
             continue
+        if (
+            block_type == "furniture"
+            and str(item.get("type", "")).lower() in {"header", "page_header"}
+            and text.strip() in _PEDAGOGICAL_TITLES
+        ):
+            block_type = "heading"
         level = _block_level(item)
         metadata = {
             key: value
             for key, value in item.items()
-            if key in {"img_path", "bbox", "table_body", "text_format"}
+            if key in {"img_path", "bbox", "table_body", "text_format", "raw_type"}
         }
+        metadata["raw_type"] = str(item.get("type", "text")).lower()
         blocks.append(
             _MineruBlock(
                 block_type=block_type,
@@ -198,6 +274,7 @@ def _load_markdown_blocks(raw: str) -> list[_MineruBlock]:
                     heading.group(2).strip(),
                     page,
                     level=len(heading.group(1)),
+                    metadata={"raw_type": "markdown_heading"},
                 )
             )
             continue
@@ -212,6 +289,8 @@ def _load_markdown_blocks(raw: str) -> list[_MineruBlock]:
 
 def _normalize_block_type(item: dict) -> str:
     raw_type = str(item.get("type", "text")).lower()
+    if raw_type in _FURNITURE_TYPES:
+        return "furniture"
     if raw_type in _HEADING_TYPES:
         return "heading"
     if raw_type in {"interline_equation", "inline_equation"}:
@@ -244,6 +323,131 @@ def _block_level(item: dict) -> int:
             except (TypeError, ValueError):
                 pass
     return 1 if _normalize_block_type(item) == "heading" else 0
+
+
+def _extract_unit_outlines(
+    blocks: list[_MineruBlock],
+) -> tuple[list[_UnitOutline], set[int]]:
+    """Parse TOC pages into one canonical outline per unit."""
+    toc_start = next(
+        (index for index, block in enumerate(blocks) if "目录" in block.text),
+        None,
+    )
+    if toc_start is None:
+        return [], set()
+
+    outlines_by_title: dict[str, _UnitOutline] = {}
+    current: _UnitOutline | None = None
+    toc_pages: set[int] = set()
+    seen_outline_content = False
+
+    for block in blocks[toc_start:]:
+        if block.block_type == "heading" and seen_outline_content:
+            break
+        if block.block_type == "heading":
+            continue
+
+        for raw_line in block.text.splitlines():
+            line = re.sub(r"^\s*(?:[-•·]|\d+[.、])\s*", "", raw_line).strip()
+            if not line or re.fullmatch(r"目\s*录(?:\s*[IVXLC]+)?", line):
+                continue
+
+            unit_match = _UNIT_HEADING_RE.match(line)
+            if unit_match:
+                unit_title = _normalize_heading_text(unit_match.group("unit"))
+                current = outlines_by_title.setdefault(
+                    unit_title,
+                    _UnitOutline(title=unit_title, page=block.page),
+                )
+                toc_pages.add(block.page)
+                seen_outline_content = True
+                remainder = line[unit_match.end() :].strip()
+                if remainder.startswith("阅读"):
+                    remainder = remainder[2:].strip()
+                if remainder:
+                    _consume_outline_line(current, remainder, block.page)
+                continue
+
+            if current is None:
+                continue
+
+            toc_pages.add(block.page)
+            _consume_outline_line(current, line, block.page)
+
+    return [
+        item
+        for item in outlines_by_title.values()
+        if any(article.author for article in item.articles)
+    ], toc_pages
+
+
+def _consume_outline_line(outline: _UnitOutline, line: str, page: int) -> None:
+    if not line or re.fullmatch(r"[IVXLC]+|\d{1,4}", line):
+        return
+    continuation = _CONTINUATION_LINE_RE.match(line)
+    if continuation and outline.articles:
+        article = outline.articles[-1]
+        article.title += _normalize_heading_text(continuation.group("title"))
+        article.author = _normalize_heading_text(continuation.group("author"))
+        article.page = int(continuation.group("page"))
+        return
+    article = _ARTICLE_LINE_RE.match(line)
+    if article:
+        outline.articles.append(
+            _OutlineArticle(
+                number=article.group("number"),
+                title=_normalize_heading_text(article.group("title")),
+                author=_normalize_heading_text(article.group("author")),
+                page=int(article.group("page")),
+            )
+        )
+        return
+    title_only = _ARTICLE_TITLE_ONLY_RE.match(line)
+    if title_only:
+        raw_title = _normalize_heading_text(title_only.group("title"))
+        page_match = re.search(r"\s+(\d{1,3})$", raw_title)
+        page_number = int(page_match.group(1)) if page_match else 0
+        if page_match:
+            raw_title = raw_title[: page_match.start()].strip()
+        outline.articles.append(
+            _OutlineArticle(
+                number=title_only.group("number"),
+                title=raw_title,
+                author="",
+                page=page_number,
+            )
+        )
+        return
+    cleaned = re.sub(r"\s*\d{1,3}\s*$", "", line).strip()
+    if cleaned and cleaned not in {"目录", "阅读"}:
+        outline.other_entries.append(cleaned)
+
+
+def _normalize_heading_text(text: str) -> str:
+    value = _FOOTNOTE_MARK_RE.sub("", str(text or ""))
+    value = re.sub(r"\s+", " ", value).strip()
+    return value
+
+
+def _match_outline_article(
+    line: str,
+    outlines: list[_UnitOutline],
+) -> tuple[_UnitOutline, _OutlineArticle, str] | None:
+    normalized = _normalize_heading_text(line)
+    match = re.match(r"^\s*(?P<number>\d{1,2})\s*\*?\s*(?P<title>.+?)\s*$", normalized)
+    if not match:
+        return None
+    number = match.group("number")
+    title = match.group("title").strip()
+    compact_title = re.sub(r"[\s，,。.：:]+", "", title)
+    for outline in outlines:
+        for article in outline.articles:
+            if article.number != number:
+                continue
+            candidate = re.sub(r"[\s，,。.：:]+", "", article.title)
+            if compact_title == candidate or candidate.startswith(compact_title):
+                return outline, article, f"{article.number} {article.title}"
+    return None
 
 
 def _extract_block_text(item: dict, block_type: str) -> str:
@@ -336,12 +540,26 @@ def _split_blocks(
     max_chars: int,
     overlap: int,
     doc_id: str,
+    outlines: list[_UnitOutline] | None = None,
+    outline_pages: set[int] | None = None,
 ) -> list[dict]:
-    chunks: list[dict] = []
+    outlines = outlines or []
+    outline_pages = outline_pages or set()
+    chunks: list[dict] = _build_outline_chunks(
+        outlines,
+        source_file=source_file,
+        file_type=file_type,
+        subject=subject,
+        grade=grade,
+        doc_id=doc_id,
+    )
+    current_unit = ""
     current_chapter = base_chapter
     current_section = ""
     heading_path: list[str] = [base_chapter] if base_chapter else []
+    last_heading_kind = ""
     pending = _PendingChunk(
+        unit=current_unit,
         chapter=current_chapter,
         section=current_section,
         heading_path=list(heading_path),
@@ -364,12 +582,15 @@ def _split_blocks(
                 )
             )
         pending = _PendingChunk(
+            unit=current_unit,
             chapter=current_chapter,
             section=current_section,
             heading_path=list(heading_path),
         )
 
     for block in blocks:
+        if block.block_type == "furniture" or block.page in outline_pages:
+            continue
         text = re.sub(r"\x00", "", block.text).strip()
         if not text or _PAGE_NOISE_RE.fullmatch(text):
             continue
@@ -379,18 +600,59 @@ def _split_blocks(
         ):
             flush()
             level = block.level or 1
-            title = re.sub(r"\s+", " ", text).strip()
-            if level <= 1 and not base_chapter:
+            title = _normalize_heading_text(text)
+            if not title or title == "#":
+                continue
+            unit_match = _UNIT_HEADING_RE.fullmatch(title)
+            article_match = _match_outline_article(title, outlines)
+            if unit_match:
+                current_unit = _normalize_heading_text(unit_match.group("unit"))
+                current_chapter = current_unit
+                current_section = "单元导语"
+                heading_path = [current_unit]
+                last_heading_kind = "unit"
+            elif article_match:
+                outline, _article, canonical_title = article_match
+                current_unit = outline.title
+                current_chapter = canonical_title
+                current_section = ""
+                heading_path = [outline.title, canonical_title]
+                last_heading_kind = "article"
+            elif last_heading_kind == "article" and level <= 1:
+                # MinerU commonly emits the author line as a second level-1
+                # doc_title immediately after the lesson title.
+                continue
+            elif title in _STANDALONE_SECTION_TITLES:
+                current_chapter = title
+                current_section = ""
+                heading_path = [item for item in (current_unit, title) if item]
+                last_heading_kind = "section"
+            elif (
+                title in _PEDAGOGICAL_TITLES
+                or (outlines and current_unit and level <= 1)
+            ):
+                current_section = title
+                prefix = [current_unit] if current_unit else []
+                if current_chapter and current_chapter not in {current_unit, title}:
+                    prefix.append(current_chapter)
+                heading_path = [*prefix, title]
+                last_heading_kind = "section"
+            elif level <= 1 and not base_chapter:
                 current_chapter = title
                 current_section = ""
                 heading_path = [title]
+                last_heading_kind = "chapter"
             else:
                 current_section = title
-                heading_path = heading_path[: max(1, level - 1)]
-                if not heading_path:
-                    heading_path = [current_chapter] if current_chapter else []
-                if title not in heading_path:
-                    heading_path.append(title)
+                prefix = []
+                if current_unit:
+                    prefix.append(current_unit)
+                if current_chapter and current_chapter not in {current_unit, title}:
+                    prefix.append(current_chapter)
+                if not prefix and current_chapter:
+                    prefix.append(current_chapter)
+                heading_path = [*prefix, title]
+                last_heading_kind = "section"
             continue
 
         if pending.text and (
@@ -403,10 +665,12 @@ def _split_blocks(
         if not pending.text:
             pending.page = block.page
             pending.block_type = block.block_type
+            pending.unit = current_unit
             pending.chapter = current_chapter
             pending.section = current_section
             pending.heading_path = list(heading_path)
             pending.metadata = dict(block.metadata)
+            last_heading_kind = ""
         pending.texts.append(text)
 
         if block.block_type in _STRUCTURAL_TYPES:
@@ -416,6 +680,36 @@ def _split_blocks(
 
     flush()
     return chunks
+
+
+def _build_outline_chunks(
+    outlines: list[_UnitOutline],
+    *,
+    source_file: str,
+    file_type: str,
+    subject: str,
+    grade: str,
+    doc_id: str,
+) -> list[dict]:
+    return [
+        {
+            "text": outline.to_text(),
+            "doc_id": doc_id,
+            "subject": subject,
+            "grade": grade,
+            "chapter": outline.title,
+            "knowledge_point": "单元目录",
+            "section_path": f"{outline.title} > 单元目录",
+            "unit": outline.title,
+            "chunk_type": "outline",
+            "chunk_index": 0,
+            "page": outline.page,
+            "source_file": source_file,
+            "file_type": file_type,
+            "image_path": "",
+        }
+        for outline in outlines
+    ]
 
 
 def _materialize_chunk(
@@ -459,6 +753,7 @@ def _materialize_chunk(
                 "doc_id": doc_id,
                 "subject": subject,
                 "grade": grade,
+                "unit": pending.unit,
                 "chapter": pending.chapter,
                 "knowledge_point": pending.section or pending.chapter,
                 "section_path": section_path,

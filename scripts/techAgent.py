@@ -560,6 +560,61 @@ def cmd_list_docs(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reindex_mineru(args: argparse.Namespace) -> int:
+    root = Path(args.root).resolve()
+    base_url = build_base_url(root, args.url)
+    client = HttpClient(timeout=args.timeout)
+    listing = client.get_json(f"{base_url}/api/v1/documents/list")
+    documents = listing.get("data") or []
+
+    configured_root = (
+        os.getenv("MINERU_OUTPUT_DIR")
+        or read_env_file(root).get("MINERU_OUTPUT_DIR")
+        or str(root / "data" / "mineru_outputs")
+    )
+    artifact_root = Path(configured_root)
+    if not artifact_root.is_absolute():
+        artifact_root = (root / artifact_root).resolve()
+
+    def has_mineru_artifact(doc_id: str) -> bool:
+        result_dir = artifact_root / doc_id / "result"
+        return (result_dir / "middle_json.json").is_file() or (
+            result_dir / "markdown.md"
+        ).is_file()
+
+    if args.doc_id:
+        targets = [doc for doc in documents if doc.get("id") == args.doc_id]
+    else:
+        targets = [
+            doc
+            for doc in documents
+            if doc.get("doc_type") == "pdf" and has_mineru_artifact(doc["id"])
+        ]
+    if not targets:
+        print("没有找到可重建的 MinerU 文档")
+        return 1
+
+    mode = "执行" if args.apply else "预演（添加 --apply 才会执行）"
+    print(f"MinerU 文档重建模式: {mode}")
+    failures = 0
+    for doc in targets:
+        doc_id = doc["id"]
+        print(f"- {doc_id} | {doc.get('title', '')} | 当前切片 {doc.get('chunk_count', 0)}")
+        if not args.apply:
+            continue
+        response = client.post_json(
+            f"{base_url}/api/v1/documents/{doc_id}/reindex",
+            {},
+        )
+        if response.get("code", 0) != 0:
+            failures += 1
+            print(f"  重建失败: {response.get('message', '未知错误')}")
+            continue
+        data = response.get("data") or {}
+        print(f"  重建完成: {data.get('chunk_count', 0)} 个切片")
+    return 1 if failures else 0
+
+
 def cmd_upload_samples(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     paths = RuntimePaths.from_root(root)
@@ -779,6 +834,19 @@ def build_parser() -> argparse.ArgumentParser:
     add_service_options(list_docs)
     list_docs.add_argument("--json", action="store_true", help="输出原始 JSON")
     list_docs.set_defaults(func=cmd_list_docs)
+
+    reindex_mineru = subparsers.add_parser(
+        "reindex-mineru",
+        help="从已有 MinerU 产物重建教材切片（默认仅预演）",
+    )
+    add_service_options(reindex_mineru)
+    reindex_mineru.add_argument("--doc-id", default=None, help="只重建指定文档 ID")
+    reindex_mineru.add_argument(
+        "--apply",
+        action="store_true",
+        help="实际执行重建；不传时仅显示目标文档",
+    )
+    reindex_mineru.set_defaults(func=cmd_reindex_mineru)
 
     upload_samples = subparsers.add_parser("upload-samples", help="上传 sample_docs 下的样例文档")
     add_service_options(upload_samples)

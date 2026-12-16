@@ -53,6 +53,7 @@ class ProjectCliTests(unittest.TestCase):
             "logs",
             "open",
             "list-docs",
+            "reindex-mineru",
             "upload-samples",
             "delete-samples",
             "ask",
@@ -61,6 +62,19 @@ class ProjectCliTests(unittest.TestCase):
             "eval-sample",
         ]:
             self.assertIn(command, help_text)
+
+    def test_reindex_mineru_defaults_to_dry_run_and_supports_doc_filter(self):
+        parser = self.cli.build_parser()
+
+        preview = parser.parse_args(["reindex-mineru"])
+        self.assertFalse(preview.apply)
+        self.assertIsNone(preview.doc_id)
+
+        apply = parser.parse_args(
+            ["reindex-mineru", "--doc-id", "doc-1", "--apply"]
+        )
+        self.assertTrue(apply.apply)
+        self.assertEqual(apply.doc_id, "doc-1")
 
     def test_upload_samples_requires_grade(self):
         parser = self.cli.build_parser()

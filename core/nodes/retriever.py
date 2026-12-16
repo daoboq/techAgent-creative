@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import re
+
 from config import settings
 from core.strategies import (
     StrategyType,
@@ -19,6 +21,45 @@ from core.strategies import (
 )
 from core.vectorestore import K12VectorStore
 from utils.logger import logger
+
+
+_UNIT_QUERY_RE = re.compile(
+    r"(?P<unit>第[一二三四五六七八九十百零〇0-9]+单元|Unit\s*\d+)",
+    re.IGNORECASE,
+)
+_UNIT_CATALOG_CUES = (
+    "目录",
+    "篇目",
+    "列出",
+    "列举",
+    "有哪些文章",
+    "有哪些课文",
+    "有什么文章",
+    "有什么课文",
+    "文章叫什么",
+    "课文叫什么",
+    "文章名称",
+    "课文名称",
+    "哪些文章",
+    "哪些课文",
+)
+
+
+def extract_requested_unit(query: str) -> str:
+    match = _UNIT_QUERY_RE.search(str(query or ""))
+    if not match:
+        return ""
+    return re.sub(r"\s+", "", match.group("unit"))
+
+
+def detect_evidence_requirement(query: str) -> str:
+    """Deterministically identify questions that require an authoritative outline."""
+    text = str(query or "")
+    if not extract_requested_unit(text):
+        return ""
+    if any(cue in text for cue in _UNIT_CATALOG_CUES):
+        return "unit_outline"
+    return ""
 
 
 def _top_k_for(complexity: str) -> int:
@@ -35,6 +76,60 @@ def _annotate(docs: list[dict], strategy: str, query_variant: str) -> list[dict]
         item["query_variant"] = query_variant
         results.append(item)
     return results
+
+
+def _merge_outline_candidates(
+    vector_store: K12VectorStore,
+    *,
+    docs: list[dict],
+    query: str,
+    subject: str | None,
+    grade: str | None,
+    limit: int,
+    evidence_requirement: str | None,
+) -> list[dict]:
+    if evidence_requirement != "unit_outline":
+        return docs[:limit]
+    unit = extract_requested_unit(query)
+    if not unit or not hasattr(vector_store, "search_outline"):
+        return docs[:limit]
+
+    outlines = vector_store.search_outline(
+        unit=unit,
+        subject=subject,
+        grade=grade,
+        top_k=min(5, limit),
+    )
+    annotated_outlines = _annotate(
+        [dict(doc, chunk_type=doc.get("chunk_type", "outline")) for doc in outlines],
+        StrategyType.DIRECT.value,
+        query,
+    )
+    for doc in annotated_outlines:
+        doc["_source"] = "outline"
+
+    merged: list[dict] = []
+    seen: set[object] = set()
+    for doc in [*annotated_outlines, *docs]:
+        identity = doc.get("id")
+        if identity is None:
+            identity = doc.get("text", "")
+        if identity in seen:
+            continue
+        seen.add(identity)
+        merged.append(doc)
+        if len(merged) >= limit:
+            break
+    if annotated_outlines:
+        logger.info(
+            "单元目录结构化召回: unit=%s, outlines=%d, merged=%d",
+            unit,
+            len(annotated_outlines),
+            len(merged),
+        )
+    else:
+        logger.warning("单元目录结构化召回为空: unit=%s", unit)
+    return merged
 
 
 def _search(
@@ -297,18 +392,29 @@ async def hybrid_retrieve(
     *,
     retrieval_plan: dict | None = None,
     candidate_top_k: int | None = None,
+    evidence_requirement: str | None = None,
 ) -> tuple[list[dict], list[str]]:
     """召回候选文档；在线质量判断会在重排后完成。"""
     limit = candidate_top_k or settings.RETRIEVAL_CANDIDATE_TOP_K
     plan = retrieval_plan or {"strategy": "initial", "queries": [query]}
     if plan.get("strategy") == "complex_repair":
-        return await _retrieve_complex_repair(
+        docs, sub_queries = await _retrieve_complex_repair(
             vector_store,
             plan=plan,
             subject=subject,
             grade=grade,
             top_k=limit,
         )
+        docs = _merge_outline_candidates(
+            vector_store,
+            docs=docs,
+            query=query,
+            subject=subject,
+            grade=grade,
+            limit=limit,
+            evidence_requirement=evidence_requirement,
+        )
+        return docs, sub_queries
     if plan.get("strategy") != "initial":
         docs = await _retrieve_from_plan(
             vector_store,
@@ -317,6 +423,15 @@ async def hybrid_retrieve(
             subject=subject,
             grade=grade,
             top_k=limit,
+        )
+        docs = _merge_outline_candidates(
+            vector_store,
+            docs=docs,
+            query=query,
+            subject=subject,
+            grade=grade,
+            limit=limit,
+            evidence_requirement=evidence_requirement,
         )
         logger.info("纠正检索完成: strategy=%s, count=%d", plan.get("strategy"), len(docs))
         return docs, []
@@ -331,6 +446,15 @@ async def hybrid_retrieve(
         docs, sub_queries = await _decomposition_retrieve(
             vector_store, query, complexity, subject, grade, top_k=limit
         )
+    docs = _merge_outline_candidates(
+        vector_store,
+        docs=docs,
+        query=query,
+        subject=subject,
+        grade=grade,
+        limit=limit,
+        evidence_requirement=evidence_requirement,
+    )
     logger.info("检索候选完成: strategy=%s, count=%d", strategy.value, len(docs))
     return docs, sub_queries
 

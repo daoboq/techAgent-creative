@@ -124,6 +124,22 @@ async def list_documents(request: Request):
     return DocumentListResponse(data=docs, total=len(docs))
 
 
+@router.post("/{doc_id}/reindex", response_model=DocumentUploadResponse)
+async def reindex_document(doc_id: str, request: Request):
+    """从已有 MinerU 解析产物原位重建文档索引。"""
+    document_service: DocumentService = get_document_service(request)
+    try:
+        result = await document_service.reindex_mineru_document(doc_id)
+        return DocumentUploadResponse(data=result)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("文档重建失败: doc_id=%s, err=%s", doc_id, exc)
+        return DocumentUploadResponse(code=500, message=f"重建失败: {str(exc)}")
+
+
 @router.delete("/{doc_id}")
 async def delete_document(doc_id: str, request: Request):
     """删除文档及其向量数据"""

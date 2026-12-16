@@ -74,6 +74,56 @@ class RetrievalGateTests(unittest.TestCase):
         self.assertEqual(decision["action"], "retry")
         self.assertEqual(decision["suggested_strategy"], "step_back")
 
+    def test_catalog_query_rejects_high_scoring_noise_without_outline(self):
+        from core.retrieval_quality import evaluate_retrieval_gate
+
+        decision = evaluate_retrieval_gate(
+            [
+                {
+                    "id": 1,
+                    "doc_id": "doc",
+                    "rerank_score": 0.99,
+                    "chunk_type": "text",
+                    "text": "写作\n第五单元",
+                }
+            ],
+            retry_count=0,
+            max_retries=2,
+            reranker_available=True,
+            evidence_requirement="unit_outline",
+        )
+
+        self.assertEqual(decision["action"], "abstain")
+        self.assertIn("required_outline_missing", decision["reason_codes"])
+
+    def test_catalog_query_accepts_when_outline_is_relevant(self):
+        from core.retrieval_quality import evaluate_retrieval_gate
+
+        decision = evaluate_retrieval_gate(
+            [
+                {
+                    "id": 2,
+                    "doc_id": "doc",
+                    "rerank_score": 0.82,
+                    "chunk_type": "outline",
+                    "text": "【第五单元｜单元目录】",
+                },
+                {
+                    "id": 1,
+                    "doc_id": "doc",
+                    "rerank_score": 0.95,
+                    "chunk_type": "text",
+                    "text": "第五单元",
+                },
+            ],
+            retry_count=0,
+            max_retries=2,
+            reranker_available=True,
+            evidence_requirement="unit_outline",
+        )
+
+        self.assertEqual(decision["action"], "accept")
+
 
 class RerankerTests(unittest.IsolatedAsyncioTestCase):
     async def test_cross_encoder_is_lazy_and_scores_are_sigmoid_normalized(self):
@@ -119,6 +169,74 @@ class RerankerTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(RerankerUnavailableError):
             await reranker.rerank("query", [{"id": 1, "text": "a"}])
+
+
+class OutlineRetrievalTests(unittest.IsolatedAsyncioTestCase):
+    def test_only_explicit_unit_catalog_questions_require_outline(self):
+        from core.nodes.retriever import detect_evidence_requirement
+
+        self.assertEqual(
+            detect_evidence_requirement("第五单元有哪些文章，文章叫什么？"),
+            "unit_outline",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("第五单元《蝉》的卵有什么特点？"),
+            "",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("《蝉的卵》为什么吸引人？"),
+            "",
+        )
+
+    async def test_unit_catalog_query_includes_outline_when_hybrid_search_misses_it(self):
+        from core.nodes.retriever import hybrid_retrieve
+
+        outline = {
+            "id": 500,
+            "text": (
+                "【第五单元｜单元目录】\n阅读课文：\n"
+                "18 中国石拱桥 / 茅以昇\n19 苏州园林 / 叶圣陶\n"
+                "20 人民英雄永垂不朽——瞻仰首都人民英雄纪念碑 / 周定舫\n"
+                "21 蝉 / 法布尔\n22 梦回繁华 / 毛宁"
+            ),
+            "chapter": "第五单元",
+            "knowledge_point": "单元目录",
+            "chunk_type": "outline",
+            "score": 1.0,
+            "page": 6,
+        }
+
+        class Store:
+            def hybrid_search(self, **kwargs):
+                return [
+                    {
+                        "id": 1,
+                        "text": "【写作｜说明事物要抓住特征】\n写作\n第五单元",
+                        "score": 1.0,
+                        "chapter": "写作",
+                        "chunk_type": "text",
+                        "page": 133,
+                    }
+                ]
+
+            def search_outline(self, *, unit, subject=None, grade=None, top_k=5):
+                if (unit, subject, grade) != ("第五单元", "语文", "八年级"):
+                    return []
+                return [dict(outline)]
+
+        docs, _sub_queries = await hybrid_retrieve(
+            vector_store=Store(),
+            query="第五单元有哪些文章，文章叫什么？",
+            complexity="simple",
+            intent="educational",
+            subject="语文",
+            grade="八年级",
+            evidence_requirement="unit_outline",
+        )
+
+        self.assertEqual(docs[0]["id"], outline["id"])
+        self.assertEqual(docs[0]["chunk_type"], "outline")
+        self.assertTrue(any(doc["id"] == 1 for doc in docs))
 
 
 class VectorStoreScoreTests(unittest.TestCase):

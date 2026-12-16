@@ -19,6 +19,178 @@ from ingestion.pipeline import IngestionPipeline
 
 
 class MinerUIngestionTests(unittest.TestCase):
+    def test_mineru_builds_canonical_unit_outline_and_preserves_article_hierarchy(self):
+        def text_block(value: str) -> list[dict]:
+            return [{"type": "text", "content": value}]
+
+        middle_json = {
+            "schema": "docvortex.middle",
+            "schema_version": "2.0",
+            "pages": [
+                {
+                    "page_idx": 0,
+                    "blocks": [
+                        {
+                            "type": "doc_title",
+                            "level": 1,
+                            "content": text_block("网络搜索技巧"),
+                        },
+                        {"type": "text", "content": text_block("上一节正文。")},
+                    ],
+                },
+                {
+                    "page_idx": 1,
+                    "blocks": [
+                        {"type": "text", "content": text_block("目录")},
+                        {
+                            "type": "text",
+                            "content": text_block("第五单元 阅读 18 中国石拱桥/茅以昇 98"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("19 苏州园林/叶圣陶 104"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("20*人民英雄永垂不朽"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("——瞻仰首都人民英雄纪念碑/周定舫 108"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("21*蝉/法布尔 116"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("22*梦回繁华/毛宁 122"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("写作 说明事物要抓住特征 126"),
+                        },
+                        {"type": "text", "content": text_block("口语交际")},
+                        {"type": "text", "content": text_block("复述与转述 129")},
+                        {"type": "text", "content": text_block("名著导读")},
+                        {
+                            "type": "text",
+                            "content": text_block("《昆虫记》科普作品的阅读 131"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("第六单元 阅读 23 《孟子》三章 136"),
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 2,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text_block("第五单元"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("阅读介绍中国建筑、园林、绘画艺术的文章。"),
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 3,
+                    "blocks": [
+                        {"type": "header", "content": text_block("#")},
+                        {
+                            "type": "doc_title",
+                            "level": 1,
+                            "content": text_block("21 蝉"),
+                        },
+                        {
+                            "type": "doc_title",
+                            "level": 1,
+                            "content": text_block("法布尔"),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text_block("蝉的地穴"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("我有研究蝉的习性的很好环境。"),
+                        },
+                        {"type": "footer", "content": text_block("阅读")},
+                        {"type": "footer", "content": text_block("第五单元")},
+                    ],
+                },
+                {
+                    "page_idx": 4,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text_block("蝉的卵"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text_block("普通的蝉喜欢在干的细枝上产卵。"),
+                        },
+                        {"type": "footer", "content": text_block("阅读")},
+                        {"type": "footer", "content": text_block("第五单元")},
+                    ],
+                },
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "middle_json.json"
+            path.write_text(json.dumps(middle_json, ensure_ascii=False), encoding="utf-8")
+            chunks = split_mineru_file(
+                str(path),
+                subject="语文",
+                grade="八年级",
+                doc_id="doc-chinese",
+            )
+
+        outlines = [chunk for chunk in chunks if chunk["chunk_type"] == "outline"]
+        self.assertEqual(len(outlines), 1)
+        outline = outlines[0]
+        self.assertEqual(outline["chapter"], "第五单元")
+        self.assertEqual(outline["knowledge_point"], "单元目录")
+        self.assertIn("阅读课文", outline["text"])
+        self.assertIn("18 中国石拱桥 / 茅以昇", outline["text"])
+        self.assertIn("19 苏州园林 / 叶圣陶", outline["text"])
+        self.assertIn(
+            "20 人民英雄永垂不朽——瞻仰首都人民英雄纪念碑 / 周定舫",
+            outline["text"],
+        )
+        self.assertIn("21 蝉 / 法布尔", outline["text"])
+        self.assertIn("22 梦回繁华 / 毛宁", outline["text"])
+        self.assertNotIn("第六单元", outline["text"])
+
+        intro = next(chunk for chunk in chunks if "阅读介绍中国建筑" in chunk["text"])
+        self.assertEqual(intro["chapter"], "第五单元")
+        self.assertNotEqual(intro["chapter"], "网络搜索技巧")
+
+        article_chunks = [
+            chunk
+            for chunk in chunks
+            if chunk["page"] in {4, 5} and chunk["chunk_type"] == "text"
+        ]
+        self.assertTrue(article_chunks)
+        self.assertTrue(all(chunk["chapter"] == "21 蝉" for chunk in article_chunks))
+        self.assertTrue(all(chunk["unit"] == "第五单元" for chunk in article_chunks))
+        self.assertTrue(
+            all(chunk["chapter"] != "法布尔" for chunk in chunks)
+        )
+        by_section = {chunk["knowledge_point"]: chunk for chunk in article_chunks}
+        self.assertIn("蝉的地穴", by_section)
+        self.assertIn("蝉的卵", by_section)
+        for chunk in article_chunks:
+            self.assertNotIn("\n阅读\n第五单元", chunk["text"])
+            self.assertFalse(chunk["text"].rstrip().endswith("第五单元"))
+
     def test_content_list_preserves_heading_hierarchy_and_block_types(self):
         content_list = [
             {

@@ -180,6 +180,107 @@ class DocumentServiceTests(unittest.IsolatedAsyncioTestCase):
         async with session_maker() as session:
             self.assertIsNone(await session.get(Document, "doc-1"))
 
+    async def test_reindex_mineru_document_replaces_chunks_without_reupload(self):
+        import json
+        from config import settings
+        from models.db_models import Document, get_session_maker
+        from services.document_service import DocumentService
+
+        class FakeVectorStore:
+            def __init__(self):
+                self.replaced = None
+
+            def replace_document_chunks(self, doc_id, chunks):
+                self.replaced = (doc_id, chunks)
+                return list(range(1, len(chunks) + 1))
+
+        middle_json = {
+            "pages": [
+                {
+                    "page_idx": 0,
+                    "blocks": [
+                        {"type": "text", "content": [{"type": "text", "content": "目录"}]},
+                        {
+                            "type": "text",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "content": "第五单元 阅读 18 中国石拱桥/茅以昇 98",
+                                }
+                            ],
+                        },
+                        {
+                            "type": "text",
+                            "content": [{"type": "text", "content": "19 苏州园林/叶圣陶 104"}],
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 1,
+                    "blocks": [
+                        {
+                            "type": "doc_title",
+                            "level": 1,
+                            "content": [{"type": "text", "content": "18 中国石拱桥"}],
+                        },
+                        {
+                            "type": "text",
+                            "content": [{"type": "text", "content": "石拱桥的桥洞成弧形。"}],
+                        },
+                    ],
+                },
+            ]
+        }
+        doc_id = "doc-reindex"
+        artifact_dir = Path(self._tmpdir.name) / "mineru" / doc_id / "result"
+        artifact_dir.mkdir(parents=True)
+        (artifact_dir / "middle_json.json").write_text(
+            json.dumps(middle_json, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        uploaded = Path(self._tmpdir.name) / f"{doc_id}_语文.pdf"
+        uploaded.write_bytes(b"%PDF-placeholder")
+
+        session_maker = get_session_maker()
+        async with session_maker() as session:
+            session.add(
+                Document(
+                    id=doc_id,
+                    title="语文.pdf",
+                    doc_type="pdf",
+                    subject="语文",
+                    grade="八年级",
+                    chapter="",
+                    file_path=str(uploaded),
+                    status="completed",
+                    chunk_count=99,
+                )
+            )
+            await session.commit()
+
+        original_root = settings.MINERU_OUTPUT_DIR
+        settings.MINERU_OUTPUT_DIR = str(Path(self._tmpdir.name) / "mineru")
+        vector_store = FakeVectorStore()
+        try:
+            service = DocumentService(
+                vector_store,
+                upload_dir=str(Path(self._tmpdir.name) / "uploads"),
+            )
+            result = await service.reindex_mineru_document(doc_id)
+        finally:
+            settings.MINERU_OUTPUT_DIR = original_root
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["doc_id"], doc_id)
+        self.assertEqual(vector_store.replaced[0], doc_id)
+        self.assertTrue(
+            any(chunk["chunk_type"] == "outline" for chunk in vector_store.replaced[1])
+        )
+        async with session_maker() as session:
+            record = await session.get(Document, doc_id)
+            self.assertEqual(record.status, "completed")
+            self.assertEqual(record.chunk_count, result["chunk_count"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

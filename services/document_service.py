@@ -4,9 +4,11 @@ import asyncio
 import os
 import uuid
 import re
+from pathlib import Path
 
 from config import settings
 from ingestion.pipeline import IngestionPipeline
+from ingestion.mineru import split_mineru_file
 from core.vectorestore import K12VectorStore
 from models.db_models import Document, get_session_maker
 from models.grades import normalize_required_grade
@@ -230,6 +232,93 @@ class DocumentService:
                 }
                 for d in docs
             ]
+
+    async def reindex_mineru_document(self, doc_id: str) -> dict:
+        """Rebuild one document's chunks from its cached MinerU output."""
+        session_maker = get_session_maker()
+        async with session_maker() as session:
+            doc = await session.get(Document, doc_id)
+            if not doc:
+                raise FileNotFoundError("文档不存在")
+            if doc.doc_type.lower() not in {"pdf", "json", "md"}:
+                raise ValueError("仅支持已有 MinerU 解析产物的文档")
+            snapshot = {
+                "id": doc.id,
+                "doc_type": doc.doc_type,
+                "subject": doc.subject,
+                "grade": doc.grade or "",
+                "chapter": doc.chapter or "",
+                "file_path": doc.file_path,
+                "status": doc.status,
+                "chunk_count": doc.chunk_count or 0,
+            }
+
+        result_dir = Path(settings.MINERU_OUTPUT_DIR) / doc_id / "result"
+        structured_path = result_dir / "middle_json.json"
+        if not structured_path.is_file():
+            fallback_markdown = result_dir / "markdown.md"
+            if fallback_markdown.is_file():
+                structured_path = fallback_markdown
+            else:
+                raise FileNotFoundError("未找到该文档的 MinerU 解析产物")
+
+        async with session_maker() as session:
+            doc = await session.get(Document, doc_id)
+            if doc:
+                doc.status = "processing"
+                doc.error_message = ""
+                await session.commit()
+
+        try:
+            chunks = await asyncio.to_thread(
+                split_mineru_file,
+                str(structured_path),
+                subject=snapshot["subject"],
+                grade=snapshot["grade"],
+                chapter=snapshot["chapter"],
+                doc_id=doc_id,
+                source_file=os.path.basename(snapshot["file_path"]),
+                source_type="pdf" if snapshot["doc_type"].lower() == "pdf" else None,
+            )
+            if not chunks:
+                raise ValueError("MinerU 重切未生成有效切片")
+            ids = await asyncio.to_thread(
+                self.vector_store.replace_document_chunks,
+                doc_id,
+                chunks,
+            )
+        except Exception as exc:
+            async with session_maker() as session:
+                doc = await session.get(Document, doc_id)
+                if doc:
+                    doc.status = (
+                        "completed" if snapshot["status"] == "completed" else "failed"
+                    )
+                    doc.chunk_count = snapshot["chunk_count"]
+                    doc.error_message = f"重建失败，保留旧索引: {exc}"
+                    await session.commit()
+            raise
+
+        async with session_maker() as session:
+            doc = await session.get(Document, doc_id)
+            if doc:
+                doc.status = "completed"
+                doc.chunk_count = len(chunks)
+                doc.error_message = ""
+                await session.commit()
+
+        logger.info(
+            "MinerU 文档重建完成: doc_id=%s, chunks=%d, outline_chunks=%d",
+            doc_id,
+            len(chunks),
+            sum(chunk.get("chunk_type") == "outline" for chunk in chunks),
+        )
+        return {
+            "status": "success",
+            "doc_id": doc_id,
+            "chunk_count": len(chunks),
+            "inserted_ids": len(ids),
+        }
 
     async def delete_document(self, doc_id: str) -> bool:
         """删除文档及其向量"""

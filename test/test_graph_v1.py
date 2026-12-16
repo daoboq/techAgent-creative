@@ -224,6 +224,66 @@ class GraphRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(final_state["retrieval_decision"]["action"], "accept")
         synthesis.assert_awaited_once()
 
+    async def test_unit_catalog_query_keeps_outline_in_generation_context(self):
+        from core.graph import build_rag_graph
+
+        noise = [
+            {
+                "id": index,
+                "doc_id": "doc",
+                "text": f"噪声片段 {index}\n第五单元",
+                "chunk_type": "text",
+                "quality": 0.99 - index * 0.005,
+            }
+            for index in range(1, 7)
+        ]
+        outline = {
+            "id": 500,
+            "doc_id": "doc",
+            "text": (
+                "【第五单元｜单元目录】\n阅读课文：\n"
+                "18 中国石拱桥 / 茅以昇\n19 苏州园林 / 叶圣陶\n"
+                "20 人民英雄永垂不朽——瞻仰首都人民英雄纪念碑 / 周定舫\n"
+                "21 蝉 / 法布尔\n22 梦回繁华 / 毛宁"
+            ),
+            "chapter": "第五单元",
+            "knowledge_point": "单元目录",
+            "chunk_type": "outline",
+            "quality": 0.82,
+        }
+
+        class CatalogStore(FakeStore):
+            def search_outline(self, **kwargs):
+                return [dict(outline)]
+
+        captured = {}
+
+        async def capture_generate(**kwargs):
+            captured.update(kwargs)
+            yield "完整回答"
+
+        store = CatalogStore([noise])
+        graph = build_rag_graph(store, FakeReranker(), checkpointer=False)
+        state = _initial_state(max_retries=0)
+        state.update(
+            {
+                "query": "第五单元有哪些文章，文章叫什么？",
+                "subject": "语文",
+                "grade": "八年级",
+            }
+        )
+        with (
+            patch("core.graph.classify_intent_async", new=AsyncMock(return_value="educational")),
+            patch("core.graph.classify_query_with_fallback", new=AsyncMock(return_value="simple")),
+            patch("core.graph.llm_generate_stream", new=capture_generate),
+        ):
+            final_state = await graph.ainvoke(state)
+
+        self.assertEqual(final_state["retrieval_decision"]["action"], "accept")
+        self.assertEqual(final_state["retrieved_docs"][0]["chunk_type"], "outline")
+        self.assertEqual(len(final_state["retrieved_docs"]), 5)
+        self.assertEqual(captured["context_docs"][0]["chunk_type"], "outline")
+
 
 class StreamQueueTests(unittest.IsolatedAsyncioTestCase):
     async def test_close_is_idempotent(self):
