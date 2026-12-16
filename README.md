@@ -6,6 +6,16 @@ techAgent 是一个面向 K12 教学的本地 RAG 知识工作台，覆盖教材
 
 > 当前应用版本：`1.0.0`
 
+## 界面预览
+
+### 智能问答
+
+![智能问答工作台](docs/assets/screenshots/intelligent-qa.png)
+
+### 文档管理
+
+![文档管理工作台](docs/assets/screenshots/document-management.png)
+
 ## 为什么使用 MinerU
 
 教材和教辅 PDF 往往包含多栏排版、图表、公式和跨页内容，只做普通文本抽取容易丢失语义层级。techAgent 使用开源 MinerU 作为文档解析层，重点解决以下问题：
