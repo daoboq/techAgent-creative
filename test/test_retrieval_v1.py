@@ -124,6 +124,76 @@ class RetrievalGateTests(unittest.TestCase):
 
         self.assertEqual(decision["action"], "accept")
 
+    def test_formula_query_requires_condition_or_source_context(self):
+        from core.retrieval_quality import evaluate_retrieval_gate
+
+        missing = evaluate_retrieval_gate(
+            [
+                {
+                    "id": 1,
+                    "doc_id": "doc",
+                    "rerank_score": 0.95,
+                    "chunk_type": "equation",
+                    "role": "formula",
+                    "bundle_id": "b1",
+                    "text": "公式：F浮=ρ液gV排",
+                }
+            ],
+            reranker_available=True,
+            evidence_requirement="formula_with_conditions",
+        )
+        complete = evaluate_retrieval_gate(
+            [
+                {
+                    "id": 1,
+                    "doc_id": "doc",
+                    "rerank_score": 0.95,
+                    "chunk_type": "equation",
+                    "role": "formula",
+                    "bundle_id": "b1",
+                    "text": "公式：F浮=ρ液gV排",
+                },
+                {
+                    "id": 2,
+                    "doc_id": "doc",
+                    "rerank_score": 0.85,
+                    "chunk_type": "text",
+                    "role": "rule",
+                    "bundle_id": "b1",
+                    "text": "适用条件：物体全部或部分浸入液体。",
+                },
+            ],
+            reranker_available=True,
+            evidence_requirement="formula_with_conditions",
+        )
+
+        self.assertEqual(missing["action"], "abstain")
+        self.assertIn("required_conditions_missing", missing["reason_codes"])
+        self.assertEqual(complete["action"], "accept")
+
+    def test_visual_query_does_not_accept_caption_only_as_description(self):
+        from core.retrieval_quality import evaluate_retrieval_gate
+
+        decision = evaluate_retrieval_gate(
+            [
+                {
+                    "id": 1,
+                    "doc_id": "doc",
+                    "rerank_score": 0.95,
+                    "chunk_type": "image",
+                    "role": "visual",
+                    "visual_status": "caption_only",
+                    "visual_description": "",
+                    "text": "图10.2-1 阿基米德原理实验",
+                }
+            ],
+            reranker_available=True,
+            evidence_requirement="visual_evidence",
+        )
+
+        self.assertEqual(decision["action"], "abstain")
+        self.assertIn("required_visual_evidence_missing", decision["reason_codes"])
+
 
 class RerankerTests(unittest.IsolatedAsyncioTestCase):
     async def test_cross_encoder_is_lazy_and_scores_are_sigmoid_normalized(self):
@@ -177,7 +247,7 @@ class OutlineRetrievalTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             detect_evidence_requirement("第五单元有哪些文章，文章叫什么？"),
-            "unit_outline",
+            "catalog_outline",
         )
         self.assertEqual(
             detect_evidence_requirement("第五单元《蝉》的卵有什么特点？"),
@@ -186,6 +256,22 @@ class OutlineRetrievalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             detect_evidence_requirement("《蝉的卵》为什么吸引人？"),
             "",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("小数乘法包括哪些小节？"),
+            "catalog_outline",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("阿基米德原理的公式和适用条件是什么？"),
+            "formula_with_conditions",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("如图，弹簧测力计的示数是多少？"),
+            "visual_evidence",
+        )
+        self.assertEqual(
+            detect_evidence_requirement("例3应该怎样解答？"),
+            "exercise_solution",
         )
 
     async def test_unit_catalog_query_includes_outline_when_hybrid_search_misses_it(self):

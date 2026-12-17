@@ -284,6 +284,64 @@ class GraphRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(final_state["retrieved_docs"]), 5)
         self.assertEqual(captured["context_docs"][0]["chunk_type"], "outline")
 
+    async def test_calculation_question_prioritizes_rule_over_high_scoring_exercise(self):
+        from core.graph import build_rag_graph
+
+        docs = [
+            {
+                "id": 1,
+                "doc_id": "doc",
+                "text": "做一做：计算 0.86×7",
+                "role": "exercise",
+                "bundle_id": "exercise",
+                "chapter": "1 小数乘法",
+                "quality": 0.99,
+            },
+            {
+                "id": 2,
+                "doc_id": "doc",
+                "text": "小数乘法的计算方法是先按整数乘法计算，再点上小数点。",
+                "role": "rule",
+                "bundle_id": "rule",
+                "chapter": "1 小数乘法",
+                "quality": 0.82,
+            },
+            {
+                "id": 3,
+                "doc_id": "doc",
+                "text": "例如计算0.72×5。",
+                "role": "example",
+                "bundle_id": "rule",
+                "chapter": "1 小数乘法",
+                "quality": 0.78,
+            },
+        ]
+        captured = {}
+
+        async def capture_generate(**kwargs):
+            captured.update(kwargs)
+            yield "回答"
+
+        graph = build_rag_graph(FakeStore([docs]), FakeReranker(), checkpointer=False)
+        state = _initial_state(max_retries=0)
+        state.update(
+            {
+                "query": "小数乘法应该怎样计算？",
+                "subject": "数学",
+                "grade": "五年级",
+            }
+        )
+        with (
+            patch("core.graph.classify_intent_async", new=AsyncMock(return_value="educational")),
+            patch("core.graph.classify_query_with_fallback", new=AsyncMock(return_value="simple")),
+            patch("core.graph.llm_generate_stream", new=capture_generate),
+        ):
+            final_state = await graph.ainvoke(state)
+
+        self.assertEqual(final_state["retrieval_decision"]["action"], "accept")
+        self.assertEqual(final_state["retrieved_docs"][0]["role"], "rule")
+        self.assertEqual(captured["context_docs"][0]["role"], "rule")
+
 
 class StreamQueueTests(unittest.IsolatedAsyncioTestCase):
     async def test_close_is_idempotent(self):

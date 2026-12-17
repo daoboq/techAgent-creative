@@ -26,6 +26,37 @@ class RankingMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["mrr@10"], 1.0)
         self.assertGreater(metrics["ndcg@10"], 0.9)
 
+    def test_compute_ranking_metrics_uses_stable_evidence_locators(self):
+        from evaluation.retrieval_evaluator import compute_ranking_metrics
+
+        metrics = compute_ranking_metrics(
+            relevant_chunk_ids=set(),
+            docs=[
+                {
+                    "id": 10,
+                    "chapter": "1 小数乘法",
+                    "role": "rule",
+                    "text": "小数乘法先按整数乘法计算，再点上小数点。",
+                },
+                {
+                    "id": 11,
+                    "chapter": "1 小数乘法",
+                    "role": "exercise",
+                    "text": "做一做：计算0.86×7。",
+                },
+            ],
+            expected_evidence=[
+                {
+                    "chapter": "1 小数乘法",
+                    "roles": ["rule", "formula"],
+                    "contains_any": ["先按整数乘法"],
+                }
+            ],
+        )
+
+        self.assertEqual(metrics["recall@5"], 1.0)
+        self.assertEqual(metrics["mrr@10"], 1.0)
+
     def test_report_tracks_acceptance_and_retry_recovery(self):
         from evaluation.retrieval_evaluator import build_retrieval_report
 

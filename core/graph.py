@@ -264,6 +264,7 @@ async def generate_node(state: RAGState) -> dict:
     docs = _select_generation_context(
         all_docs,
         evidence_requirement=state.get("evidence_requirement", ""),
+        query=state["query"],
     )
     async for token in llm_generate_stream(
         query=state["query"],
@@ -280,26 +281,119 @@ def _select_generation_context(
     docs: list[dict],
     *,
     evidence_requirement: str = "",
+    query: str = "",
 ) -> list[dict]:
     """Keep required structural evidence ahead of the normal top-K truncation."""
     limit = settings.GENERATION_CONTEXT_TOP_K
-    if evidence_requirement != "unit_outline":
-        return docs[:limit]
-    outlines = [
-        doc
-        for doc in docs
-        if doc.get("chunk_type") == "outline" or doc.get("_source") == "outline"
-    ]
-    if not outlines:
-        return docs[:limit]
-    selected = [outlines[0]]
-    seen = {outlines[0].get("id", outlines[0].get("text", ""))}
-    for doc in docs:
-        identity = doc.get("id", doc.get("text", ""))
+    if evidence_requirement in {"catalog_outline", "unit_outline"}:
+        outlines = [
+            doc
+            for doc in docs
+            if doc.get("chunk_type") == "outline" or doc.get("_source") == "outline"
+        ]
+        if outlines:
+            return _prioritized_context([outlines[0]], docs, limit)
+    if evidence_requirement == "formula_with_conditions":
+        primary = next(
+            (doc for doc in docs if doc.get("role") in {"formula", "rule"}),
+            None,
+        )
+        if primary:
+            bundle = primary.get("bundle_id")
+            dependencies = [
+                doc
+                for doc in docs
+                if doc is not primary
+                and bundle
+                and doc.get("bundle_id") == bundle
+            ]
+            return _prioritized_context([primary, *dependencies], docs, limit)
+    if evidence_requirement == "visual_evidence":
+        visual = next(
+            (
+                doc
+                for doc in docs
+                if str(doc.get("visual_description", "")).strip()
+            ),
+            None,
+        )
+        if visual:
+            return _prioritized_context([visual], docs, limit)
+    if evidence_requirement == "exercise_solution":
+        target = next(
+            (doc for doc in docs if doc.get("role") in {"example", "exercise"}),
+            None,
+        )
+        if target:
+            bundle = target.get("bundle_id")
+            deps = [
+                doc
+                for doc in docs
+                if doc is not target
+                and bundle
+                and doc.get("bundle_id") == bundle
+            ]
+            return _prioritized_context([target, *deps], docs, limit)
+    if any(
+        cue in str(query or "")
+        for cue in (
+            "怎么计算",
+            "怎样计算",
+            "如何计算",
+            "计算方法",
+            "怎么求",
+            "如何求",
+            "怎样确定",
+            "如何确定",
+            "怎么确定",
+            "怎样点",
+            "怎么点",
+        )
+    ):
+        role_rank = {
+            "rule": 0,
+            "concept": 1,
+            "example": 2,
+            "formula": 3,
+            "table": 4,
+            "visual": 5,
+        }
+        preferred = sorted(
+            (item for item in enumerate(docs) if item[1].get("role") != "exercise"),
+            key=lambda item: (
+                role_rank.get(str(item[1].get("role", "")), 3),
+                item[0],
+            ),
+        )
+        exercises = [
+            item
+            for item in enumerate(docs)
+            if item[1].get("role") == "exercise"
+        ]
+        reordered = [*preferred, *exercises]
+        preferred_docs = [doc for _, doc in reordered if doc.get("role") != "exercise"]
+        exercise_docs = [doc for _, doc in reordered if doc.get("role") == "exercise"]
+        return _prioritized_context(
+            preferred_docs[: max(1, limit - 2)],
+            [*exercise_docs, *preferred_docs[max(1, limit - 2) :]],
+            limit,
+        )
+    return docs[:limit]
+
+
+def _prioritized_context(
+    required: list[dict],
+    all_docs: list[dict],
+    limit: int,
+) -> list[dict]:
+    selected = []
+    seen = set()
+    for doc in [*required, *all_docs]:
+        identity = doc.get("id", doc.get("node_id", doc.get("text", "")))
         if identity in seen:
             continue
-        selected.append(doc)
         seen.add(identity)
+        selected.append(doc)
         if len(selected) >= limit:
             break
     return selected

@@ -6,6 +6,7 @@ RRF 只决定候选顺序，最终能否生成答案由重排分数决定。
 
 from __future__ import annotations
 
+import re
 from typing import Literal, NotRequired, TypedDict
 
 from config import settings
@@ -178,7 +179,7 @@ def evaluate_retrieval_gate(
         subquery_top1_threshold=top1_min,
     )
 
-    if evidence_requirement == "unit_outline" and not docs:
+    if evidence_requirement in {"catalog_outline", "unit_outline"} and not docs:
         logger.info("检索门控: action=abstain, reason=required_outline_missing")
         return {
             "action": "abstain",
@@ -218,7 +219,7 @@ def evaluate_retrieval_gate(
             "suggested_plan": None,
         }
 
-    if evidence_requirement == "unit_outline":
+    if evidence_requirement in {"catalog_outline", "unit_outline"}:
         outline_scores = [
             float(doc.get("rerank_score", 0.0))
             for doc in docs
@@ -241,6 +242,79 @@ def evaluate_retrieval_gate(
             return {
                 "action": "abstain",
                 "reason_codes": ["required_outline_weak"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
+
+    if evidence_requirement == "formula_with_conditions":
+        primary_docs = [
+            doc
+            for doc in docs
+            if doc.get("role") in {"formula", "rule"}
+            and float(doc.get("rerank_score", 0.0)) >= relevant_min
+        ]
+        if not primary_docs:
+            logger.info("检索门控: action=abstain, reason=required_formula_missing")
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_formula_missing"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
+        bundles = {
+            doc.get("bundle_id")
+            for doc in primary_docs
+            if doc.get("bundle_id")
+        }
+        condition_pattern = re.compile(
+            r"(?:适用条件|成立条件|使用条件|条件是|当.+时|需要注意|"
+            r"只有.+才|物体.+浸入|物体.+部分浸入|单位|用.+表示|分别表示|"
+            r"计算公式可以写成|计算公式|底和高)"
+        )
+        has_conditions = any(
+            doc.get("bundle_id") in bundles
+            and bool(condition_pattern.search(str(doc.get("text", ""))))
+            for doc in docs
+        )
+        if not has_conditions:
+            logger.info("检索门控: action=abstain, reason=required_conditions_missing")
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_conditions_missing"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
+
+    if evidence_requirement == "visual_evidence":
+        if not any(
+            str(doc.get("visual_description", "")).strip()
+            and float(doc.get("rerank_score", 0.0)) >= relevant_min
+            for doc in docs
+        ):
+            logger.info(
+                "检索门控: action=abstain, reason=required_visual_evidence_missing"
+            )
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_visual_evidence_missing"],
+                "metrics": metrics,
+                "suggested_strategy": None,
+                "suggested_plan": None,
+            }
+
+    if evidence_requirement == "exercise_solution":
+        if not any(
+            doc.get("role") in {"example", "exercise"}
+            and float(doc.get("rerank_score", 0.0)) >= relevant_min
+            for doc in docs
+        ):
+            logger.info("检索门控: action=abstain, reason=required_exercise_missing")
+            return {
+                "action": "abstain",
+                "reason_codes": ["required_exercise_missing"],
                 "metrics": metrics,
                 "suggested_strategy": None,
                 "suggested_plan": None,

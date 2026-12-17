@@ -27,6 +27,18 @@ _UNIT_QUERY_RE = re.compile(
     r"(?P<unit>第[一二三四五六七八九十百零〇0-9]+单元|Unit\s*\d+)",
     re.IGNORECASE,
 )
+_VISUAL_QUERY_RE = re.compile(
+    r"(?:如图|见图|图中|图示|示意图|受力图|电路图|实验图|几何图|函数图|"
+    r"看图|根据图)"
+)
+_EXERCISE_QUERY_RE = re.compile(
+    r"(?:例\s*\d+|例题|练习题?\s*\d*|第\s*\d+\s*题|这题|本题)"
+)
+_FORMULA_QUERY_RE = re.compile(r"(?:公式|定理|定律|原理|规律)")
+_FORMULA_CONDITION_RE = re.compile(
+    r"(?:适用条件|使用条件|成立条件|什么条件|什么时候用|何时用|"
+    r"怎么用|如何使用|公式是什么|公式和|原理是什么|定律是什么)"
+)
 _UNIT_CATALOG_CUES = (
     "目录",
     "篇目",
@@ -42,6 +54,14 @@ _UNIT_CATALOG_CUES = (
     "课文名称",
     "哪些文章",
     "哪些课文",
+    "哪些小节",
+    "哪些章节",
+    "哪些知识点",
+    "哪些公式",
+    "哪些实验",
+    "公式清单",
+    "实验清单",
+    "知识点",
 )
 
 
@@ -52,13 +72,52 @@ def extract_requested_unit(query: str) -> str:
     return re.sub(r"\s+", "", match.group("unit"))
 
 
+def extract_outline_target(query: str) -> str:
+    explicit = extract_requested_unit(query)
+    if explicit:
+        return explicit
+    text = str(query or "").strip()
+    match = re.search(
+        r"(?P<target>[^，,。？?\s]{1,30}?)(?:包括|包含|共有|有哪些|有什么|目录|清单)",
+        text,
+    )
+    if not match:
+        return ""
+    target = match.group("target").strip()
+    if target in {
+        "这本书",
+        "本教材",
+        "这本教材",
+        "这本数学教材",
+        "本数学教材",
+        "这本物理教材",
+        "本物理教材",
+        "全书",
+        "教材",
+        "课本",
+    } or target.endswith("教材"):
+        return ""
+    return target
+
+
 def detect_evidence_requirement(query: str) -> str:
     """Deterministically identify questions that require an authoritative outline."""
     text = str(query or "")
-    if not extract_requested_unit(text):
-        return ""
+    if _VISUAL_QUERY_RE.search(text):
+        return "visual_evidence"
+    if _EXERCISE_QUERY_RE.search(text) and re.search(
+        r"(?:解答|怎么做|怎么解|求解|答案|分析|过程|步骤)",
+        text,
+    ):
+        return "exercise_solution"
+    if _FORMULA_QUERY_RE.search(text) and _FORMULA_CONDITION_RE.search(text):
+        return "formula_with_conditions"
     if any(cue in text for cue in _UNIT_CATALOG_CUES):
-        return "unit_outline"
+        if extract_outline_target(text) or re.search(
+            r"(?:第[一二三四五六七八九十百零〇0-9]+(?:单元|章|节)|目录|清单)",
+            text,
+        ):
+            return "catalog_outline"
     return ""
 
 
@@ -88,10 +147,10 @@ def _merge_outline_candidates(
     limit: int,
     evidence_requirement: str | None,
 ) -> list[dict]:
-    if evidence_requirement != "unit_outline":
+    if evidence_requirement not in {"catalog_outline", "unit_outline"}:
         return docs[:limit]
-    unit = extract_requested_unit(query)
-    if not unit or not hasattr(vector_store, "search_outline"):
+    unit = extract_outline_target(query)
+    if not hasattr(vector_store, "search_outline"):
         return docs[:limit]
 
     outlines = vector_store.search_outline(

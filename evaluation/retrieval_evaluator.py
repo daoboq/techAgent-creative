@@ -40,9 +40,51 @@ def load_retrieval_cases(path: str) -> list[dict]:
     return cases
 
 
-def compute_ranking_metrics(*, relevant_chunk_ids: set[int], docs: list[dict]) -> dict[str, float]:
-    """计算单条可回答样本的排序指标。"""
+def compute_ranking_metrics(
+    *,
+    relevant_chunk_ids: set[int],
+    docs: list[dict],
+    expected_evidence: list[dict] | None = None,
+) -> dict[str, float]:
+    """计算单条可回答样本的排序指标，支持稳定证据定位。"""
     ranked_ids = [int(doc.get("id", 0)) for doc in docs]
+
+    if expected_evidence:
+        matching_positions = [
+            index
+            for index, doc in enumerate(docs[:20], start=1)
+            if any(_doc_matches_evidence(doc, locator) for locator in expected_evidence)
+        ]
+
+        def locator_recall_at(k: int) -> float:
+            top_docs = docs[:k]
+            hit_count = sum(
+                any(_doc_matches_evidence(doc, locator) for doc in top_docs)
+                for locator in expected_evidence
+            )
+            return hit_count / len(expected_evidence)
+
+        relevant_positions = set(matching_positions)
+        precision5 = (
+            sum(position <= 5 for position in relevant_positions) / 5
+            if docs
+            else 0.0
+        )
+        dcg = sum(
+            1.0 / math.log2(position + 1)
+            for position in relevant_positions
+            if position <= 10
+        )
+        ideal_hits = min(len(expected_evidence), 10)
+        idcg = sum(1.0 / math.log2(index + 1) for index in range(1, ideal_hits + 1))
+        return {
+            "recall@5": locator_recall_at(5),
+            "recall@10": locator_recall_at(10),
+            "recall@20": locator_recall_at(20),
+            "precision@5": precision5,
+            "mrr@10": 1.0 / matching_positions[0] if matching_positions else 0.0,
+            "ndcg@10": dcg / idcg if idcg else 0.0,
+        }
 
     def recall_at(k: int) -> float:
         return len(set(ranked_ids[:k]) & relevant_chunk_ids) / len(relevant_chunk_ids) if relevant_chunk_ids else 0.0
@@ -62,6 +104,27 @@ def compute_ranking_metrics(*, relevant_chunk_ids: set[int], docs: list[dict]) -
         "mrr@10": 1.0 / first_rank if first_rank else 0.0,
         "ndcg@10": dcg / idcg if idcg else 0.0,
     }
+
+
+def _doc_matches_evidence(doc: dict, locator: dict) -> bool:
+    chapter = str(locator.get("chapter", "")).strip()
+    if chapter and str(doc.get("chapter", "")) != chapter:
+        return False
+    knowledge_point = str(locator.get("knowledge_point", "")).strip()
+    if knowledge_point and knowledge_point not in str(doc.get("knowledge_point", "")):
+        return False
+    roles = locator.get("roles") or locator.get("role")
+    if roles:
+        allowed = {roles} if isinstance(roles, str) else set(roles)
+        if str(doc.get("role", "")) not in allowed:
+            return False
+    contains_any = locator.get("contains_any") or []
+    if contains_any and not any(
+        str(term) in str(doc.get("text", ""))
+        for term in contains_any
+    ):
+        return False
+    return True
 
 
 def _percentile(values: list[float], fraction: float) -> float:
@@ -202,6 +265,7 @@ async def evaluate_retrieval_case(
         )
 
     relevant_ids = {int(chunk_id) for chunk_id in case.get("relevant_chunk_ids", [])}
+    expected_evidence = case.get("expected_evidence") or []
     logger.info(
         "检索样本完成: id=%s, action=%s, retry_count=%d, docs=%d",
         case.get("id"),
@@ -211,7 +275,15 @@ async def evaluate_retrieval_case(
     )
     return {
         "case": case,
-        "ranking_metrics": compute_ranking_metrics(relevant_chunk_ids=relevant_ids, docs=docs) if relevant_ids else None,
+        "ranking_metrics": (
+            compute_ranking_metrics(
+                relevant_chunk_ids=relevant_ids,
+                docs=docs,
+                expected_evidence=expected_evidence,
+            )
+            if relevant_ids or expected_evidence
+            else None
+        ),
         "initial_action": initial_action,
         "action": decision["action"],
         "retry_count": retry_count,

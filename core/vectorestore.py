@@ -1,9 +1,64 @@
+import re
+
 import numpy as np
 from pymilvus import MilvusClient, DataType
 from rank_bm25 import BM25Okapi
 from core.embeddings import get_embedding_model, get_embedding_dim, embed_texts, embed_query
 from utils.logger import logger
 from config import settings
+
+
+_RETRIEVAL_OUTPUT_FIELDS = [
+    "id",
+    "chunk_text",
+    "search_text",
+    "doc_id",
+    "subject",
+    "grade",
+    "chapter",
+    "knowledge_point",
+    "chunk_type",
+    "unit",
+    "section_path",
+    "textbook_profile",
+    "node_id",
+    "node_type",
+    "role",
+    "bundle_id",
+    "parent_id",
+    "parse_status",
+    "visual_status",
+    "visual_description",
+    "reference_status",
+    "raw_content",
+    "image_path",
+    "source_file",
+    "file_type",
+    "page",
+]
+
+_EXTRA_RETRIEVAL_DEFAULTS = {
+    "textbook_profile": "language",
+    "node_id": "",
+    "node_type": "text",
+    "role": "concept",
+    "bundle_id": "",
+    "parent_id": "",
+    "search_text": "",
+    "parse_status": "ok",
+    "visual_status": "",
+    "visual_description": "",
+    "reference_status": "",
+    "raw_content": "",
+    "image_path": "",
+}
+
+
+def _extra_retrieval_fields(row: dict) -> dict:
+    return {
+        key: row.get(key) if row.get(key) is not None else default
+        for key, default in _EXTRA_RETRIEVAL_DEFAULTS.items()
+    }
 
 
 class K12VectorStore:
@@ -103,7 +158,7 @@ class K12VectorStore:
         collection_name = settings.MILVUS_COLLECTION
         logger.info(f"正在插入 {len(chunks)} 个切片到 Milvus")
         # 1. 批量生成向量
-        texts = [c["text"] for c in chunks]
+        texts = [c.get("search_text") or c["text"] for c in chunks]
         vectors = embed_texts(texts)
 
         # 2. 准备 Milvus 数据
@@ -120,6 +175,19 @@ class K12VectorStore:
                 "chunk_type": chunk.get("chunk_type", "text"),
                 "unit": chunk.get("unit", ""),
                 "section_path": chunk.get("section_path", ""),
+                "textbook_profile": chunk.get("textbook_profile", "language"),
+                "node_id": chunk.get("node_id", ""),
+                "node_type": chunk.get("node_type", chunk.get("chunk_type", "text")),
+                "role": chunk.get("role", "concept"),
+                "bundle_id": chunk.get("bundle_id", ""),
+                "parent_id": chunk.get("parent_id", ""),
+                "search_text": chunk.get("search_text", chunk["text"]),
+                "parse_status": chunk.get("parse_status", "ok"),
+                "visual_status": chunk.get("visual_status", ""),
+                "visual_description": chunk.get("visual_description", ""),
+                "reference_status": chunk.get("reference_status", ""),
+                "raw_content": chunk.get("raw_content", ""),
+                "image_path": chunk.get("image_path", ""),
                 "page": chunk.get("page", 0),
                 "source_file": chunk.get("source_file", ""),
                 "file_type": chunk.get("file_type", ""),
@@ -183,21 +251,7 @@ class K12VectorStore:
             result = self.milvus_client.query(
                 collection_name=collection_name,
                 filter="",
-                output_fields=[
-                    "id",
-                    "chunk_text",
-                    "doc_id",
-                    "subject",
-                    "grade",
-                    "chapter",
-                    "knowledge_point",
-                    "chunk_type",
-                    "unit",
-                    "section_path",
-                    "source_file",
-                    "file_type",
-                    "page",
-                ],
+                output_fields=_RETRIEVAL_OUTPUT_FIELDS,
                 limit=10000,
             )
         except Exception as e:
@@ -213,7 +267,12 @@ class K12VectorStore:
             logger.info("BM25 索引重建完成，共 0 篇文档（集合为空）")
             return
         self.bm25_docs = result
-        self.bm25_corpus = [self._tokenize(doc["chunk_text"]) for doc in result]
+        self.bm25_corpus = [
+            self._tokenize(
+                f"{doc.get('chunk_text', '')}\n{doc.get('search_text', '')}"
+            )
+            for doc in result
+        ]
         self.bm25 = BM25Okapi(self.bm25_corpus)
         logger.info(f"BM25 索引重建完成，共 {len(result)} 篇文档")
 
@@ -291,20 +350,7 @@ class K12VectorStore:
             data=[query_vec],
             filter=filter_str or None,
             limit=top_k,
-            output_fields=[
-                "chunk_text",
-                "doc_id",
-                "subject",
-                "grade",
-                "chapter",
-                "knowledge_point",
-                "chunk_type",
-                "unit",
-                "section_path",
-                "source_file",
-                "file_type",
-                "page",
-            ],
+            output_fields=_RETRIEVAL_OUTPUT_FIELDS,
             search_params={"metric_type": "COSINE", "params": {"nprobe": 10}},
         )
         if not results or not results[0]:
@@ -330,6 +376,7 @@ class K12VectorStore:
                 "source_file": hit["entity"].get("source_file", ""),
                 "file_type": hit["entity"].get("file_type", ""),
                 "page": hit["entity"].get("page", 0),
+                **_extra_retrieval_fields(hit["entity"]),
                 "_source": "dense",
             })
         min_sim = settings.DENSE_MIN_SIMILARITY
@@ -385,6 +432,7 @@ class K12VectorStore:
                 "source_file": doc.get("source_file", ""),
                 "file_type": doc.get("file_type", ""),
                 "page": doc.get("page", 0),
+                **_extra_retrieval_fields(doc),
                 "_source": "sparse",
             })
 
@@ -393,15 +441,13 @@ class K12VectorStore:
     def search_outline(
         self,
         *,
-        unit: str,
+        unit: str = "",
         subject: str | None = None,
         grade: str | None = None,
         top_k: int = 5,
     ) -> list[dict]:
-        """Fetch canonical unit outlines by exact metadata instead of ANN ranking."""
-        if not unit:
-            return []
-        clauses = ["chunk_type == 'outline'", f"chapter == '{unit}'"]
+        """Fetch canonical book/chapter/unit outlines using stable metadata."""
+        clauses = ["chunk_type == 'outline'"]
         if subject:
             clauses.append(f"subject == '{subject}'")
         if grade:
@@ -409,23 +455,31 @@ class K12VectorStore:
         rows = self.milvus_client.query(
             collection_name=settings.MILVUS_COLLECTION,
             filter=" and ".join(clauses),
-            output_fields=[
-                "id",
-                "chunk_text",
-                "doc_id",
-                "subject",
-                "grade",
-                "chapter",
-                "knowledge_point",
-                "chunk_type",
-                "unit",
-                "section_path",
-                "source_file",
-                "file_type",
-                "page",
-            ],
-            limit=top_k,
+            output_fields=_RETRIEVAL_OUTPUT_FIELDS,
+            limit=max(200, top_k),
         )
+        compact_unit = re.sub(r"\s+", "", unit or "")
+        exact: list[dict] = []
+        fuzzy: list[dict] = []
+        for row in rows:
+            chapter = str(row.get("chapter", ""))
+            node_type = str(row.get("node_type", ""))
+            compact_chapter = re.sub(r"\s+", "", chapter)
+            if not compact_unit:
+                if (
+                    node_type == "book_outline"
+                    or row.get("knowledge_point") == "全书目录"
+                ):
+                    exact.append(row)
+                continue
+            if chapter == unit or row.get("unit") == unit:
+                exact.append(row)
+            elif compact_unit and compact_chapter and (
+                compact_unit in compact_chapter
+                or (compact_chapter in compact_unit and len(compact_chapter) >= 2)
+            ):
+                fuzzy.append(row)
+        ranked_rows = [*exact, *fuzzy][:top_k]
         return [
             {
                 "id": row.get("id"),
@@ -443,9 +497,10 @@ class K12VectorStore:
                 "source_file": row.get("source_file", ""),
                 "file_type": row.get("file_type", ""),
                 "page": row.get("page", 0),
+                **_extra_retrieval_fields(row),
                 "_source": "outline",
             }
-            for row in rows
+            for row in ranked_rows
         ]
 
     def _rrf_fusion(self, dense_results: list[dict], sparse_results: list[dict], top_k: int) -> list[dict]:

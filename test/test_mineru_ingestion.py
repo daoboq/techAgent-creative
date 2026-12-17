@@ -19,6 +19,326 @@ from ingestion.pipeline import IngestionPipeline
 
 
 class MinerUIngestionTests(unittest.TestCase):
+    def test_stem_parser_builds_chapter_tree_roles_and_evidence_bundles(self):
+        def text(value: str) -> list[dict]:
+            return [{"type": "text", "content": value}]
+
+        chapters = [
+            "1 小数乘法 2",
+            "2 位置 19",
+            "3 小数除法 24",
+            "4 可能性 44",
+            "5 简易方程 52",
+            "6 多边形的面积 84",
+            "7 数学广角——植树问题 104",
+            "8 总复习 109",
+        ]
+        middle_json = {
+            "pages": [
+                {
+                    "page_idx": 0,
+                    "blocks": [
+                        {"type": "doc_title", "level": 1, "content": text("编者的话")},
+                        {"type": "text", "content": text("亲爱的同学，新的学期开始了。")},
+                    ],
+                },
+                {
+                    "page_idx": 1,
+                    "blocks": [
+                        {
+                            "type": "text",
+                            "content": text("版权所有 ISBN 责任编辑 出版 人民教育出版社 印次 开本 定价"),
+                        }
+                    ],
+                },
+                {
+                    "page_idx": 2,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("目录"),
+                        },
+                        {
+                            "type": "index",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "content": [{"type": "text", "content": item}],
+                                }
+                                for item in chapters[:5]
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 3,
+                    "blocks": [
+                        {
+                            "type": "index",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "content": [{"type": "text", "content": item}],
+                                }
+                                for item in chapters[5:]
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "page_idx": 4,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("1 小数乘法"),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("小数乘整数"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text("买3个0.72元的物品，需要多少钱？"),
+                        },
+                        {
+                            "type": "interline_equation",
+                            "content": r"\begin{array}{c} 0. 7 2 \\ \times \quad 5 \\ \hline 3. 6 0 \end{array}",
+                        },
+                        {
+                            "type": "text",
+                            "content": text("小数乘整数的计算方法是先按整数乘法计算，再点上小数点。"),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("做一做"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text("列竖式计算。0.86×7"),
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 5,
+                    "blocks": [
+                        {
+                            "type": "text",
+                            "continues_prev": True,
+                            "content": text("积的小数位数不够时，要在前面用0补足。"),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("小数乘小数"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text("小数乘小数先按整数乘法计算，再确定小数点位置。"),
+                        },
+                        {
+                            "type": "table",
+                            "table_caption": ["因数与积"],
+                            "table_body": (
+                                "<table><tr><th>因数</th><th>因数</th><th>积</th></tr>"
+                                "<tr><td>3.2</td><td>1.5</td><td></td></tr></table>"
+                            ),
+                        },
+                        {
+                            "type": "chart",
+                            "content": [
+                                {"type": "text", "content": "图1 小数乘法示意图"}
+                            ],
+                            "img_path": "images/decimal_chart.jpg",
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 6,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("练习九"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text("计算下面各题。"),
+                        },
+                    ],
+                },
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "math_middle.json"
+            path.write_text(json.dumps(middle_json, ensure_ascii=False), encoding="utf-8")
+            chunks = split_mineru_file(
+                str(path),
+                subject="数学",
+                grade="五年级",
+                doc_id="doc-math",
+            )
+
+        outlines = [c for c in chunks if c["chunk_type"] == "outline"]
+        book = next(c for c in outlines if c["node_type"] == "book_outline")
+        chapter_outlines = [c for c in outlines if c["node_type"] == "chapter_outline"]
+        self.assertEqual(len(chapter_outlines), 8)
+        self.assertIn("8 总复习", book["text"])
+        first_outline = next(c for c in chapter_outlines if c["chapter"] == "1 小数乘法")
+        self.assertIn("小数乘整数", first_outline["text"])
+        self.assertIn("小数乘小数", first_outline["text"])
+
+        self.assertTrue(all(c.get("textbook_profile") == "stem" for c in chunks))
+        self.assertFalse(any("版权所有" in c["text"] for c in chunks))
+        chapter_one = [
+            c
+            for c in chunks
+            if c["chunk_type"] != "outline" and c["chapter"] == "1 小数乘法"
+        ]
+        self.assertTrue(chapter_one)
+        self.assertFalse(any(c["chapter"] == "编者的话" for c in chunks))
+        self.assertFalse(any(c["chapter"] == "练习九" for c in chunks))
+
+        formula = next(c for c in chapter_one if c["chunk_type"] == "equation")
+        question = next(c for c in chapter_one if "买3个" in c["text"])
+        rule = next(c for c in chapter_one if "计算方法是先按整数乘法" in c["text"])
+        self.assertEqual(formula["role"], "formula")
+        self.assertEqual(rule["role"], "rule")
+        self.assertEqual(formula["bundle_id"], question["bundle_id"])
+        self.assertEqual(formula["bundle_id"], rule["bundle_id"])
+        self.assertIn(r"0. 7 2", formula["text"])
+        self.assertIn("0.72×5", formula["search_text"])
+        self.assertIn("3.60", formula["search_text"])
+        self.assertEqual(formula["parse_status"], "normalized")
+
+        continuation = next(c for c in chapter_one if "积的小数位数不够" in c["text"])
+        self.assertIn("列竖式计算", continuation["text"])
+        self.assertEqual(continuation["knowledge_point"], "做一做")
+        self.assertEqual(continuation["role"], "exercise")
+
+        table = next(c for c in chapter_one if c["chunk_type"] == "table")
+        self.assertEqual(table["role"], "table")
+        self.assertIn("因数\t因数\t积", table["text"])
+        self.assertIn("<table>", table["raw_content"])
+
+        visual = next(c for c in chapter_one if c["chunk_type"] == "chart")
+        self.assertEqual(visual["role"], "visual")
+        self.assertEqual(visual["visual_status"], "caption_only")
+        self.assertEqual(visual["visual_description"], "")
+        self.assertIn("images/decimal_chart.jpg", visual["text"])
+
+        exercise = next(c for c in chapter_one if c["knowledge_point"] == "练习九")
+        self.assertEqual(exercise["role"], "exercise")
+        self.assertEqual(exercise["chapter"], "1 小数乘法")
+
+    def test_physics_fixture_preserves_formula_conditions_and_visual_status(self):
+        def text(value: str) -> list[dict]:
+            return [{"type": "text", "content": value}]
+
+        middle_json = {
+            "pages": [
+                {
+                    "page_idx": 0,
+                    "blocks": [
+                        {"type": "paragraph_title", "level": 2, "content": text("目录")},
+                        {
+                            "type": "index",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "content": [
+                                        {"type": "text", "content": "第十章 浮力 1"},
+                                        {
+                                            "type": "text",
+                                            "content": "  第1节 浮力 1",
+                                        },
+                                        {
+                                            "type": "text",
+                                            "content": "  第2节 阿基米德原理 5",
+                                        },
+                                    ],
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "page_idx": 1,
+                    "blocks": [
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("第十章 浮力"),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("第2节 阿基米德原理"),
+                        },
+                        {
+                            "type": "text",
+                            "content": text(
+                                "阿基米德原理：浸在液体中的物体受到向上的浮力，"
+                                "浮力的大小等于物体排开的液体所受的重力。"
+                            ),
+                        },
+                        {
+                            "type": "interline_equation",
+                            "content": r"F_{浮}=\rho_{液}gV_{排}",
+                        },
+                        {
+                            "type": "text",
+                            "content": text(
+                                "适用条件：物体全部或部分浸入液体，V排表示物体排开液体的体积。"
+                            ),
+                        },
+                        {
+                            "type": "paragraph_title",
+                            "level": 2,
+                            "content": text("实验：探究浮力大小"),
+                        },
+                        {"type": "text", "content": text("实验步骤：测出物体重力，再测拉力。")},
+                        {
+                            "type": "image",
+                            "content": [{"type": "text", "content": "图10.2-1"}],
+                            "img_path": "images/physics_force.jpg",
+                        },
+                    ],
+                },
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "physics_middle.json"
+            path.write_text(json.dumps(middle_json, ensure_ascii=False), encoding="utf-8")
+            chunks = split_mineru_file(
+                str(path),
+                subject="物理",
+                grade="八年级",
+                doc_id="doc-physics",
+            )
+
+        body = [c for c in chunks if c["chunk_type"] != "outline"]
+        formula = next(c for c in body if c["chunk_type"] == "equation")
+        principle = next(c for c in body if "阿基米德原理" in c["text"])
+        condition = next(c for c in body if "适用条件" in c["text"])
+        experiment = next(c for c in body if "实验步骤" in c["text"])
+        visual = next(c for c in body if c["chunk_type"] == "image")
+
+        self.assertEqual(formula["chapter"], "第十章 浮力")
+        self.assertEqual(formula["knowledge_point"], "第2节 阿基米德原理")
+        self.assertEqual(formula["bundle_id"], principle["bundle_id"])
+        self.assertEqual(formula["bundle_id"], condition["bundle_id"])
+        self.assertEqual(experiment["role"], "experiment")
+        self.assertNotEqual(experiment["bundle_id"], formula["bundle_id"])
+        self.assertEqual(visual["visual_status"], "caption_only")
+        self.assertEqual(visual["visual_description"], "")
+        self.assertIn("F_浮", formula["search_text"])
+
     def test_mineru_builds_canonical_unit_outline_and_preserves_article_hierarchy(self):
         def text_block(value: str) -> list[dict]:
             return [{"type": "text", "content": value}]
